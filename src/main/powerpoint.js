@@ -189,7 +189,6 @@ $c = New-SelfSignedCertificate -DnsName 'localhost' -CertStoreLocation 'Cert:\\C
 $p = ConvertTo-SecureString -String $env:CC_PASS -AsPlainText -Force
 Export-PfxCertificate -Cert $c -FilePath $env:CC_PFX -Password $p | Out-Null
 Export-Certificate -Cert $c -FilePath $env:CC_CER | Out-Null
-Import-Certificate -FilePath $env:CC_CER -CertStoreLocation 'Cert:\\CurrentUser\\Root' | Out-Null
 Remove-Item "Cert:\\CurrentUser\\My\\$($c.Thumbprint)"
 Write-Output $c.Thumbprint`;
 
@@ -208,7 +207,7 @@ export function createAddin({ dir, platform = process.platform, home = os.homedi
 
   async function credentials() {
     if (platform === 'win32') {
-      if (!(await exists(file('cert.pfx')))) return null;
+      if (!(await exists(file('cert.pfx'))) || !(await exists(file('pass')))) return null;
       return { pfx: await readFile(file('cert.pfx')), passphrase: (await readFile(file('pass'), 'utf8')).trim() };
     }
     if (!(await exists(file('cert.pem')))) return null;
@@ -222,6 +221,7 @@ export function createAddin({ dir, platform = process.platform, home = os.homedi
       const thumbprint = (await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_CREATE], {
         CC_PASS: passphrase, CC_PFX: file('cert.pfx'), CC_CER: file('cert.cer'),
       })).trim().split(/\s+/).pop();
+      if (!/^[0-9a-f]{40}$/i.test(thumbprint || '')) throw new Error('Windows did not create the certificate.');
       await writeFile(file('pass'), passphrase, { mode: 0o600 });
       await writeFile(file('thumbprint'), thumbprint || '');
       return;
@@ -252,6 +252,9 @@ export function createAddin({ dir, platform = process.platform, home = os.homedi
         await mkdir(path.dirname(sideload), { recursive: true });
         await writeFile(sideload, manifestXml());
       } else {
+        // certutil shows Windows' own confirmation; PowerShell's importer refuses to
+        // show it when it runs without a console
+        await exec('certutil.exe', ['-user', '-f', '-addstore', 'Root', file('cert.cer')]);
         await exec('reg.exe', ['add', REGISTRY, '/v', ADDIN_ID, '/t', 'REG_SZ', '/d', file('manifest.xml'), '/f']);
       }
     },

@@ -1,0 +1,80 @@
+# Builds the installers on GitHub's Windows and Mac machines, tests them there,
+# and publishes them as a release only if every check passed.
+name: Build, test and release
+on: workflow_dispatch
+permissions:
+  contents: read
+env:
+  CSC_IDENTITY_AUTO_DISCOVERY: "false"
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Chart tests
+        run: node --test tests/core.test.js tests/charts.test.js
+      - name: Build the EXEs
+        run: npx electron-builder --win --x64 --publish never
+      - name: Install, launch and check
+        shell: pwsh
+        run: ./scripts/windows-check.ps1 -Dist dist -Out out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-results
+          path: out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installers
+          path: dist/*.exe
+          retention-days: 7
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: All tests
+        run: node --test tests/*.test.js
+      - name: Build the DMGs
+        run: npx electron-builder --mac --arm64 --x64 --publish never
+      - name: Open and check
+        run: ./scripts/mac-check.sh dist out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-installers
+          path: dist/*.dmg
+          retention-days: 7
+  release:
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "*-installers"
+          path: installers
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          notes="Windows and Mac installers built from commit $GITHUB_SHA. They passed the install and launch checks on GitHub's machines. Not code-signed: see the README for the first-launch steps."
+          if gh release view "v$version" >/dev/null 2>&1; then
+            gh release upload "v$version" installers/* --clobber
+          else
+            gh release create "v$version" installers/* --target "$GITHUB_SHA" --title "Chart Craft $version" --notes "$notes"
+          fi

@@ -247,9 +247,21 @@ test('installer: registers and removes exactly what it says (commands recorded, 
     await assert.rejects(readFile(addin.sideload));
 
     const windows = [];
-    const win = createAddin({ dir: path.join(root, 'win'), platform: 'win32', home, exec: async (c, a) => { windows.push([c, ...a]); return c === 'powershell.exe' ? 'A'.repeat(40) : ''; } });
+    const winDir = path.join(root, 'win');
+    const win = createAddin({
+      dir: winDir, platform: 'win32', home,
+      exec: async (c, a) => {
+        windows.push([c, ...a]);
+        if (c !== 'powershell.exe') return '';
+        await writeFile(path.join(winDir, 'cert.pfx'), 'pfx');
+        return 'A'.repeat(40);
+      },
+    });
     await win.install();
     assert.ok(windows.some((c) => c[0] === 'reg.exe' && c[1] === 'add'));
+    const trusted = windows.findIndex((c) => c[0] === 'certutil.exe' && c.includes('-addstore'));
+    assert.ok(trusted >= 0 && trusted < windows.findIndex((c) => c[0] === 'reg.exe'), 'trust comes before registration');
+    assert.ok(!windows.some((c) => String(c).includes('Import-Certificate')));
     await win.remove();
     assert.ok(windows.some((c) => c[0] === 'certutil.exe'));
   } finally {
