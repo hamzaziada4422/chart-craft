@@ -234,7 +234,7 @@ export function createHost({ PowerPoint, Office }) {
         shapes.load('items/id,items/left,items/top,items/width,items/height');
         await context.sync();
         let slide = null;
-        if (op.startsWith('slide_')) {
+        if (op.startsWith('slide_') || (op.startsWith('align_') && shapes.items.length === 1)) {
           need();
           slide = await inspectSlide(await exportSlide(context, await currentSlideId(context)));
         }

@@ -168,8 +168,11 @@ export async function runCommand(id) {
     return;
   }
   if (id === 'open_library') {
+    // a file picker needs a click inside the pane, so a ribbon click can only point at its button;
+    // waiting for the picker here would leave PowerPoint on "working" for good
     await window.Office?.addin?.showAsTaskpane?.();
-    await showLibrary();
+    status('Press “Library” in the pane to choose the files');
+    $('[data-ppt="ppt-library"]')?.focus();
     return;
   }
   if (id === 'open_data') {

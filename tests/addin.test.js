@@ -533,3 +533,16 @@ test('empty placeholders under a new chart are removed, titles and filled boxes 
   assert.ok(out.includes('Far away'));
   assertWellFormed(out);
 });
+
+test('a single shape aligns to the slide edges, like PowerPoint\'s own Align', () => {
+  const one = [{ left: 100, top: 50, width: 200, height: 100 }];
+  const slide = { width: 960, height: 540 };
+  assert.equal(arrange(one, 'align_left', slide)[0].left, 0);
+  assert.equal(arrange(one, 'align_right', slide)[0].left, 760);
+  assert.equal(arrange(one, 'align_center', slide)[0].left, 380);
+  assert.equal(arrange(one, 'align_top', slide)[0].top, 0);
+  assert.equal(arrange(one, 'align_bottom', slide)[0].top, 440);
+  assert.equal(arrange(one, 'align_middle', slide)[0].top, 220);
+  assert.throws(() => arrange(one, 'align_left'), /slide size/);
+  assert.throws(() => arrange(one, 'distribute_h', slide), /at least 3/);
+});

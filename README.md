@@ -22,7 +22,11 @@ You need Microsoft 365 PowerPoint for the add-in. The app also works on its own.
    to Applications. First launch: **System Settings → Privacy & Security → Open Anyway**.
 2. Open PowerPoint once, then in Chart Craft press **Add to PowerPoint** and enter your
    password when macOS asks.
-3. Quit and reopen PowerPoint. Pick **Chart Craft** under **Home → Add-ins**.
+3. Quit and reopen PowerPoint. Pick **Chart Craft** under **Home → Add-ins** (it is
+   listed under *Developer Add-ins*). On a Mac, PowerPoint does not load developer
+   add-ins by itself: do this once **every time you start PowerPoint**, and the
+   **Chart Craft** tab appears. After updating Chart Craft, quit PowerPoint fully so it
+   loads the new code.
 
 Keep Chart Craft running while you use the tab. **PowerPoint → Remove Add-in** undoes
 the setup.
