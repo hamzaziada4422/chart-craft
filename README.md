@@ -1,0 +1,132 @@
+# Chart Craft
+
+Consulting-style charts for macOS and Windows, inside PowerPoint or as a standalone app.
+
+Chart Craft is an independent implementation written from public documentation of
+how this class of tool behaves. It contains no code, templates or artwork from
+think-cell, and is not affiliated with or endorsed by think-cell.
+
+## What it does
+
+- **23 chart types**: stacked, clustered and 100% columns and bars; line, stacked and
+  100% area, combination; waterfall (build-up and build-down); Mekko (% and unit
+  axis); pie, doughnut, sunburst; scatter, bubble; Gantt; football field, radar,
+  butterfly.
+- **Annotations that recalculate**: CAGR arrows, difference arrows, value and average
+  lines, series connectors, 100% indicator, axis breaks, error bars, trend lines,
+  text boxes, arrows, Harvey balls, checkboxes, pictures.
+- **Datasheet**: paste from Excel, import `.xlsx`/`.csv`, keep a chart linked to a file.
+- **PowerPoint**: native editable shapes, one group per chart. Chart data travels with
+  the chart.
+- **Chart library**: convert the native charts in your own `.pptx`/`.potx` files into
+  editable Chart Craft charts.
+- **Export**: PowerPoint, PDF, PNG, SVG, clipboard. Headless rendering for automation.
+
+## Install
+
+| Platform | File in `dist/` |
+| --- | --- |
+| Mac with Apple silicon | `Chart-Craft-1.1.0-mac-arm64.dmg` |
+| Intel Mac | `Chart-Craft-1.1.0-mac-x64.dmg` |
+| Windows installer | `Chart-Craft-1.1.0-win-x64-setup.exe` |
+| Windows, no install | `Chart-Craft-1.1.0-win-x64-portable.exe` |
+
+The builds are **not signed with a paid developer certificate**.
+
+- macOS: after copying to Applications, the first launch is blocked. Open
+  *System Settings → Privacy & Security* and choose **Open Anyway**.
+- Windows: SmartScreen shows a warning. Choose *More info → Run anyway*.
+
+## Use it inside PowerPoint
+
+1. Open Chart Craft and press **Add to PowerPoint** (or menu *PowerPoint → Set Up Add-in*).
+   It creates a certificate for `localhost`, trusts it for your user account and
+   registers the add-in. *PowerPoint → Remove Add-in* undoes this.
+2. Quit PowerPoint and open it again. On a Mac pick **Chart Craft** from
+   *Home → Add-ins* the first time.
+3. Use the **Chart Craft** ribbon tab. Charts are drawn on the current slide. Select a
+   placeholder or rectangle first to drop a chart into that area.
+4. Select a chart and open **Datasheet** to edit it; it redraws in place. Move or resize
+   it as usual and the next update lays it out at that size.
+
+### The ribbon tab
+
+| Group | Buttons |
+| --- | --- |
+| Insert | Library, and menus for every chart type |
+| Elements | Text box, rounded box, process flow, Harvey ball, checkbox, connector |
+| Objects | Table, agenda, shapes |
+| Chart | Datasheet, apply slide edits, annotate, import Excel |
+| Align | Left, centre, right, top, middle, bottom (one button each) |
+| Arrange | Distribute and stack, same size and scale, swap, centre or fit on slide, bring to front / send to back, group / ungroup |
+| Format | Fill, outline, text colour, text style (bold, size, alignment, bullets), switch decimal symbols, new / duplicate slide |
+
+### Editing on the slide itself
+
+Click into a chart on the slide and change it with PowerPoint's own tools:
+
+| Do this on the slide | Result when you click away (or press *Apply slide edits*) |
+| --- | --- |
+| Retype a value label | The datasheet value changes and the chart redraws |
+| Retype a category or series name | The datasheet name changes |
+| Recolour a bar or slice | That colour is kept |
+| Drag a label | The label stays where you put it |
+| Delete a label, arrow or note | It stays removed |
+| Drag an end of a CAGR or difference arrow onto another column | The arrow reattaches and recalculates |
+| Move or resize the whole chart | It is laid out again at that size |
+
+Totals are calculated, so a retyped total is put back. Labels showing percentages keep
+your typed text without changing the data.
+
+### Dragging arrows in the pane or the app
+
+Drag the **CAGR arrow** or **Difference arrow** button onto a column to add one. Click an
+arrow, then drag its round ends to other columns or segments.
+
+Keep Chart Craft running while you use the add-in. It needs Microsoft 365 PowerPoint
+with PowerPoint JavaScript API 1.8.
+
+### Limits compared with a compiled PowerPoint add-in
+
+The add-in uses Microsoft's Office JavaScript API.
+
+- There are no mouse events on the slide: no floating toolbar, right-click menu or live
+  recalculation while dragging there. Slide edits are applied when you click away from
+  the chart or press *Apply slide edits*.
+- A redraw replaces the slide with an updated copy. PowerPoint records two undo steps,
+  and the slide gets a new internal id, so links pointing at that slide must be re-added.
+- On a Mac, PowerPoint places add-in tabs after its own tabs, and add-in tabs cannot
+  contain PowerPoint's built-in font or paragraph groups.
+- Changes to the shapes inside a chart other than those listed above are overwritten on
+  the next redraw.
+
+## How the behaviour was worked out
+
+See [docs/BEHAVIOUR-ANALYSIS.md](docs/BEHAVIOUR-ANALYSIS.md): method, the calculation
+rules reconstructed, and a function-by-function parity list including what is missing.
+
+## Automation
+
+```bash
+node scripts/render.js examples/all-charts.chartcraft out.pptx
+```
+
+The packaged app accepts `--render <project.json> <out.pptx|svg|pdf>`. A minimal input:
+
+```json
+{ "slides": [ { "title": "Revenue", "type": "waterfall",
+  "data": [["", "2025", "Price", "Volume", "2026"], ["Bridge", "100", "12", "-4", "e"]] } ] }
+```
+
+## Develop
+
+```bash
+npm install
+npm test
+npm start
+npm run dist:mac
+npm run dist:win
+```
+
+`src/core` is the chart engine (no DOM, runs in Node), `src/renderer` the editor,
+`src/addin` the PowerPoint pane, `src/main` the Electron shell and add-in installer.

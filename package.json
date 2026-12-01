@@ -1,0 +1,53 @@
+{
+  "name": "chart-craft",
+  "productName": "Chart Craft",
+  "version": "1.1.0",
+  "description": "Consulting-grade charts (waterfall, Mekko, Gantt, CAGR and difference arrows) exported as editable PowerPoint shapes.",
+  "author": "Chart Craft",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.js",
+    "addin:manifest": "node -e \"import('./src/main/powerpoint.js').then(m=>process.stdout.write(m.manifestXml()))\"",
+    "render": "node scripts/render.js",
+    "icon": "node scripts/make-icon.js",
+    "dist:mac": "electron-builder --mac --arm64 --x64 --publish never",
+    "dist:win": "electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "app.chartcraft.desktop",
+    "productName": "Chart Craft",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["src/**/*", "package.json"],
+    "asar": true,
+    "fileAssociations": [
+      { "ext": "chartcraft", "name": "Chart Craft Project", "role": "Editor" }
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": ["dmg"],
+      "identity": "-",
+      "hardenedRuntime": false,
+      "artifactName": "Chart-Craft-${version}-mac-${arch}.${ext}"
+    },
+    "win": {
+      "target": ["nsis", "portable"]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Chart-Craft-${version}-win-${arch}-setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "Chart-Craft-${version}-win-${arch}-portable.${ext}"
+    }
+  }
+}

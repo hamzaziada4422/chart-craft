@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; script-src 'self' https://appsforoffice.microsoft.com https://ajax.aspnetcdn.com; connect-src 'self' https://*.microsoft.com https://*.office.com https://*.office.net">
+  <title>Chart Craft</title>
+  <link rel="stylesheet" href="../renderer/styles.css">
+</head>
+<body class="addin">
+  <div id="ppt-bar">
+    <div class="group">
+      <button data-ppt="ppt-insert" class="primary" title="Add this chart to the current slide">Insert on slide</button>
+      <button data-ppt="ppt-apply" title="Redraw the selected chart" disabled>Update</button>
+      <button data-ppt="ppt-sync" title="Use what you changed directly on the slide">Apply slide edits</button>
+      <button data-ppt="ppt-new" title="Start a new chart">New</button>
+      <button data-ppt="ppt-library" title="Charts from your own PowerPoint files">Library</button>
+    </div>
+    <div class="group">
+      <label><input type="checkbox" id="auto-update" checked> Update slide automatically</label>
+      <label><input type="checkbox" id="use-theme"> Use presentation theme</label>
+    </div>
+    <div id="ppt-state" role="status"></div>
+  </div>
+  <header id="toolbar">
+    <div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>Chart Craft</div>
+    <div class="group">
+      <button data-action="new" title="New presentation">New</button>
+      <button data-action="open" title="Open a .chartcraft, .json or exported .pptx">Open</button>
+      <button data-action="save" title="Save project">Save</button>
+      <button data-action="importCharts" title="Bring in the charts from any PowerPoint file">Import charts</button>
+      <button data-action="library" title="Browse a folder of presentations and images on this computer">Library</button>
+    </div>
+    <div class="group">
+      <button data-action="undo" id="undo" title="Undo">↶ Undo</button>
+      <button data-action="redo" id="redo" title="Redo">↷ Redo</button>
+    </div>
+    <div class="spacer"></div>
+    <span id="status" role="status"></span>
+    <div class="group">
+      <button data-action="copyImage" title="Copy this slide as an image">Copy</button>
+      <button data-action="exportPng">PNG</button>
+      <button data-action="exportSvg">SVG</button>
+      <button data-action="exportPdf">PDF</button>
+      <button data-action="exportPptx" class="primary" title="Editable native shapes">Export PowerPoint</button>
+      <button data-action="help" title="How to use" aria-label="Help">?</button>
+    </div>
+  </header>
+  <main>
+    <aside id="slides" aria-label="Slides">
+      <div id="slide-list"></div>
+      <button data-action="addSlide" class="wide">＋ New slide</button>
+      <button data-action="addChart" class="wide">＋ Chart on slide</button>
+    </aside>
+    <section id="work">
+      <div id="stage"><div id="canvas" tabindex="0" aria-label="Slide canvas"></div></div>
+      <div id="splitter" role="separator" aria-orientation="horizontal" title="Drag to resize the datasheet"></div>
+      <div id="datasheet">
+        <div class="sheet-bar">
+          <strong>Datasheet</strong>
+          <button data-action="addRow">＋ Row</button>
+          <button data-action="addColumn">＋ Column</button>
+          <button data-action="deleteRow">− Row</button>
+          <button data-action="deleteColumn">− Column</button>
+          <button data-action="transpose" title="Swap rows and columns">Transpose</button>
+          <button data-action="importData">Import Excel / CSV</button>
+          <button data-action="exportCsv">Save CSV</button>
+          <span id="link-controls"></span>
+          <span id="sheet-hint"></span>
+        </div>
+        <div id="grid"></div>
+      </div>
+    </section>
+    <aside id="inspector" aria-label="Properties">
+      <nav id="tabs">
+        <button data-tab="chart" class="active">Chart</button>
+        <button data-tab="annotate">Annotate</button>
+        <button data-tab="element">Element</button>
+        <button data-tab="style">Style</button>
+      </nav>
+      <div id="panel"></div>
+    </aside>
+  </main>
+  <div id="menu" role="menu" hidden></div>
+  <dialog id="dialog"></dialog>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <script type="module" src="taskpane.js"></script>
+</body>
+</html>

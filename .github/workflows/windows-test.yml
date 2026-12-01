@@ -1,0 +1,24 @@
+# Runs the shipped Windows installers on a GitHub Windows machine.
+# The installers are attached to a release named "windows-test" in this repository.
+name: Windows installer test
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download windows-test --pattern "*.exe" --dir dist
+      - name: Install, launch and check
+        shell: pwsh
+        run: ./scripts/windows-check.ps1 -Dist dist -Out out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-results
+          path: out

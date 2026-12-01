@@ -1,0 +1,1448 @@
+{
+  "app": "chart-craft",
+  "version": 1,
+  "style": {
+    "palette": "Navy",
+    "colors": null,
+    "font": "Arial",
+    "fontSize": 11,
+    "textColor": "#1F2328",
+    "lineColor": "#4B5058",
+    "gridColor": "#DADDE1",
+    "positive": "#2E8B57",
+    "negative": "#C0392B",
+    "total": "#0B2D4F",
+    "background": "#FFFFFF"
+  },
+  "slides": [
+    {
+      "id": "smx4triph22ka",
+      "title": "Stacked column",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4triph3k7q",
+          "type": "stacked",
+          "orientation": "v",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "",
+              "2021",
+              "2022",
+              "2023",
+              "2024",
+              "2025"
+            ],
+            [
+              "Hardware",
+              "42",
+              "48",
+              "51",
+              "58",
+              "63"
+            ],
+            [
+              "Software",
+              "23",
+              "29",
+              "38",
+              "47",
+              "61"
+            ],
+            [
+              "Services",
+              "15",
+              "17",
+              "21",
+              "24",
+              "30"
+            ]
+          ],
+          "options": {
+            "annotations": [
+              {
+                "id": "a0",
+                "type": "cagr",
+                "from": 0,
+                "to": 4
+              },
+              {
+                "id": "a1",
+                "type": "diff",
+                "from": {
+                  "cat": 3
+                },
+                "to": {
+                  "cat": 4
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4triph4ofh",
+      "title": "Clustered column",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4triph51xe",
+          "type": "clustered",
+          "orientation": "v",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "",
+              "2021",
+              "2022",
+              "2023",
+              "2024",
+              "2025"
+            ],
+            [
+              "Hardware",
+              "42",
+              "48",
+              "51",
+              "58",
+              "63"
+            ],
+            [
+              "Software",
+              "23",
+              "29",
+              "38",
+              "47",
+              "61"
+            ],
+            [
+              "Services",
+              "15",
+              "17",
+              "21",
+              "24",
+              "30"
+            ]
+          ],
+          "options": {
+            "annotations": [
+              {
+                "id": "a0",
+                "type": "valueline",
+                "value": "mean"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4triph6psu",
+      "title": "100% column",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4triph7etg",
+          "type": "percent",
+          "orientation": "v",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "",
+              "2021",
+              "2022",
+              "2023",
+              "2024",
+              "2025"
+            ],
+            [
+              "Hardware",
+              "42",
+              "48",
+              "51",
+              "58",
+              "63"
+            ],
+            [
+              "Software",
+              "23",
+              "29",
+              "38",
+              "47",
+              "61"
+            ],
+            [
+              "Services",
+              "15",
+              "17",
+              "21",
+              "24",
+              "30"
+            ]
+          ],
+          "options": {
+            "annotations": [],
+            "connectors": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4triph8b2q",
+      "title": "Stacked bar",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4triph9xfb",
+          "type": "stacked",
+          "orientation": "h",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "",
+              "2021",
+              "2022",
+              "2023",
+              "2024",
+              "2025"
+            ],
+            [
+              "Hardware",
+              "42",
+              "48",
+              "51",
+              "58",
+              "63"
+            ],
+            [
+              "Software",
+              "23",
+              "29",
+              "38",
+              "47",
+              "61"
+            ],
+            [
+              "Services",
+              "15",
+              "17",
+              "21",
+              "24",
+              "30"
+            ]
+          ],
+          "options": {
+            "annotations": [
+              {
+                "id": "a0",
+                "type": "diff",
+                "from": {
+                  "cat": 0
+                },
+                "to": {
+                  "cat": 4
+                },
+                "mode": "abs"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4triphacrg",
+      "title": "Clustered bar",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4triphbjn1",
+          "type": "clustered",
+          "orientation": "h",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "",
+              "2021",
+              "2022",
+              "2023",
+              "2024",
+              "2025"
+            ],
+            [
+              "Hardware",
+              "42",
+              "48",
+              "51",
+              "58",
+              "63"
+            ],
+            [
+              "Software",
+              "23",
+              "29",
+              "38",
+              "47",
+              "61"
+            ],
+            [
+              "Services",
+              "15",
+              "17",
+              "21",
+              "24",
+              "30"
+            ]
+          ],
+          "options": {
+            "annotations": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4triphcw5a",
+      "title": "100% bar",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4triphdvpo",
+          "type": "percent",
+          "orientation": "h",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "",
+              "2021",
+              "2022",
+              "2023",
+              "2024",
+              "2025"
+            ],
+            [
+              "Hardware",
+              "42",
+              "48",
+              "51",
+              "58",
+              "63"
+            ],
+            [
+              "Software",
+              "23",
+              "29",
+              "38",
+              "47",
+              "61"
+            ],
+            [
+              "Services",
+              "15",
+              "17",
+              "21",
+              "24",
+              "30"
+            ]
+          ],
+          "options": {
+            "annotations": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4tripheuvp",
+      "title": "Line",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4triphft7z",
+          "type": "line",
+          "orientation": "v",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "",
+              "2021",
+              "2022",
+              "2023",
+              "2024",
+              "2025"
+            ],
+            [
+              "Hardware",
+              "42",
+              "48",
+              "51",
+              "58",
+              "63"
+            ],
+            [
+              "Software",
+              "23",
+              "29",
+              "38",
+              "47",
+              "61"
+            ],
+            [
+              "Services",
+              "15",
+              "17",
+              "21",
+              "24",
+              "30"
+            ]
+          ],
+          "options": {
+            "annotations": [
+              {
+                "id": "a0",
+                "type": "diff",
+                "from": {
+                  "cat": 0,
+                  "series": 0
+                },
+                "to": {
+                  "cat": 4,
+                  "series": 0
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4triphg2e8",
+      "title": "Stacked area",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4triphhgzm",
+          "type": "area",
+          "orientation": "v",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "",
+              "2021",
+              "2022",
+              "2023",
+              "2024",
+              "2025"
+            ],
+            [
+              "Hardware",
+              "42",
+              "48",
+              "51",
+              "58",
+              "63"
+            ],
+            [
+              "Software",
+              "23",
+              "29",
+              "38",
+              "47",
+              "61"
+            ],
+            [
+              "Services",
+              "15",
+              "17",
+              "21",
+              "24",
+              "30"
+            ]
+          ],
+          "options": {
+            "annotations": [],
+            "legend": "series"
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4triphiee5",
+      "title": "100% area",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4triphjah1",
+          "type": "area100",
+          "orientation": "v",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "",
+              "2021",
+              "2022",
+              "2023",
+              "2024",
+              "2025"
+            ],
+            [
+              "Hardware",
+              "42",
+              "48",
+              "51",
+              "58",
+              "63"
+            ],
+            [
+              "Software",
+              "23",
+              "29",
+              "38",
+              "47",
+              "61"
+            ],
+            [
+              "Services",
+              "15",
+              "17",
+              "21",
+              "24",
+              "30"
+            ]
+          ],
+          "options": {
+            "annotations": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4triphkod0",
+      "title": "Combination",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4triphlaon",
+          "type": "combo",
+          "orientation": "v",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "",
+              "2021",
+              "2022",
+              "2023",
+              "2024",
+              "2025"
+            ],
+            [
+              "Revenue",
+              "80",
+              "94",
+              "110",
+              "129",
+              "154"
+            ],
+            [
+              "Margin (%)",
+              "11",
+              "13",
+              "12",
+              "16",
+              "19"
+            ]
+          ],
+          "options": {
+            "annotations": [
+              {
+                "id": "a0",
+                "type": "cagr",
+                "from": 0,
+                "to": 4,
+                "series": 0
+              }
+            ],
+            "seriesOpts": {
+              "Margin (%)": {
+                "type": "line",
+                "axis": 2
+              }
+            },
+            "legend": "top"
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4triphmxsz",
+      "title": "Waterfall (build-up)",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4triphnlar",
+          "type": "waterfall",
+          "orientation": "v",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "",
+              "Revenue 2024",
+              "Volume",
+              "Price",
+              "Mix",
+              "FX",
+              "Churn",
+              "Revenue 2025"
+            ],
+            [
+              "Bridge",
+              "420",
+              "64",
+              "38",
+              "-12",
+              "-18",
+              "-27",
+              "e"
+            ]
+          ],
+          "options": {
+            "annotations": [
+              {
+                "id": "a0",
+                "type": "diff",
+                "from": {
+                  "cat": 0
+                },
+                "to": {
+                  "cat": 7
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4tripho1xy",
+      "title": "Waterfall (build-down)",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4triphp7te",
+          "type": "waterfall",
+          "orientation": "v",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "",
+              "Revenue",
+              "COGS",
+              "Gross profit",
+              "SG&A",
+              "R&D",
+              "D&A",
+              "EBIT"
+            ],
+            [
+              "P&L",
+              "500",
+              "-210",
+              "e",
+              "-96",
+              "-54",
+              "-31",
+              "e"
+            ]
+          ],
+          "options": {
+            "annotations": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4triphqmph",
+      "title": "Mekko (% axis)",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4triphr3vu",
+          "type": "mekko",
+          "orientation": "v",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "",
+              "North America",
+              "Europe",
+              "Asia Pacific",
+              "MEA"
+            ],
+            [
+              "Us",
+              "120",
+              "60",
+              "45",
+              "12"
+            ],
+            [
+              "Competitor A",
+              "90",
+              "85",
+              "70",
+              "14"
+            ],
+            [
+              "Competitor B",
+              "60",
+              "40",
+              "110",
+              "9"
+            ],
+            [
+              "Others",
+              "50",
+              "45",
+              "65",
+              "25"
+            ]
+          ],
+          "options": {
+            "annotations": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4triphskgm",
+      "title": "Mekko (unit axis)",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4triphttkg",
+          "type": "mekkoUnit",
+          "orientation": "v",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "",
+              "Enterprise",
+              "Mid-market",
+              "SMB",
+              "Consumer"
+            ],
+            [
+              "Width",
+              "42",
+              "28",
+              "18",
+              "12"
+            ],
+            [
+              "Core",
+              "60",
+              "44",
+              "30",
+              "16"
+            ],
+            [
+              "Add-ons",
+              "25",
+              "22",
+              "14",
+              "8"
+            ],
+            [
+              "Services",
+              "18",
+              "12",
+              "6",
+              "2"
+            ]
+          ],
+          "options": {
+            "annotations": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4triphujrb",
+      "title": "Pie",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4triphvzk0",
+          "type": "pie",
+          "orientation": "v",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "",
+              "Direct",
+              "Partners",
+              "Online",
+              "Retail",
+              "Other"
+            ],
+            [
+              "Share",
+              "38",
+              "27",
+              "18",
+              "12",
+              "5"
+            ]
+          ],
+          "options": {
+            "annotations": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4triphw0lw",
+      "title": "Doughnut",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4triphx6fu",
+          "type": "doughnut",
+          "orientation": "v",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "",
+              "Cloud",
+              "Licences",
+              "Support",
+              "Consulting"
+            ],
+            [
+              "Revenue",
+              "145",
+              "82",
+              "56",
+              "37"
+            ]
+          ],
+          "options": {
+            "annotations": [
+              {
+                "id": "a0",
+                "type": "harvey",
+                "x": 0.05,
+                "y": 0.1,
+                "r": 14,
+                "fraction": 0.75
+              },
+              {
+                "id": "a1",
+                "type": "text",
+                "x": 0.02,
+                "y": 0.2,
+                "text": "Cloud leads the mix",
+                "box": true
+              },
+              {
+                "id": "a2",
+                "type": "checkbox",
+                "x": 0.05,
+                "y": 0.4
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4tripiy7al",
+      "title": "Scatter",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4tripizjkq",
+          "type": "scatter",
+          "orientation": "v",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "Label",
+              "Revenue growth (%)",
+              "EBITDA margin (%)",
+              "Revenue ($m)",
+              "Segment"
+            ],
+            [
+              "Alpha",
+              "4",
+              "12",
+              "320",
+              "Incumbent"
+            ],
+            [
+              "Bravo",
+              "7",
+              "18",
+              "540",
+              "Incumbent"
+            ],
+            [
+              "Cobalt",
+              "11",
+              "15",
+              "210",
+              "Incumbent"
+            ],
+            [
+              "Delta",
+              "19",
+              "9",
+              "130",
+              "Challenger"
+            ],
+            [
+              "Echo",
+              "24",
+              "22",
+              "260",
+              "Challenger"
+            ],
+            [
+              "Foxtrot",
+              "31",
+              "6",
+              "90",
+              "Challenger"
+            ],
+            [
+              "Gamma",
+              "15",
+              "27",
+              "410",
+              "Challenger"
+            ]
+          ],
+          "options": {
+            "annotations": [],
+            "trendline": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4tripi10pia",
+      "title": "Bubble",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4tripi11vju",
+          "type": "bubble",
+          "orientation": "v",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "Label",
+              "Revenue growth (%)",
+              "EBITDA margin (%)",
+              "Revenue ($m)",
+              "Segment"
+            ],
+            [
+              "Alpha",
+              "4",
+              "12",
+              "320",
+              "Incumbent"
+            ],
+            [
+              "Bravo",
+              "7",
+              "18",
+              "540",
+              "Incumbent"
+            ],
+            [
+              "Cobalt",
+              "11",
+              "15",
+              "210",
+              "Incumbent"
+            ],
+            [
+              "Delta",
+              "19",
+              "9",
+              "130",
+              "Challenger"
+            ],
+            [
+              "Echo",
+              "24",
+              "22",
+              "260",
+              "Challenger"
+            ],
+            [
+              "Foxtrot",
+              "31",
+              "6",
+              "90",
+              "Challenger"
+            ],
+            [
+              "Gamma",
+              "15",
+              "27",
+              "410",
+              "Challenger"
+            ]
+          ],
+          "options": {
+            "annotations": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4tripi12i41",
+      "title": "Gantt timeline",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4tripi13e6g",
+          "type": "gantt",
+          "orientation": "v",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "Task",
+              "Start",
+              "End",
+              "Type",
+              "Owner",
+              "Progress"
+            ],
+            [
+              "Discovery",
+              "",
+              "",
+              "group",
+              "",
+              ""
+            ],
+            [
+              "Stakeholder interviews",
+              "2026-01-05",
+              "2026-01-30",
+              "task",
+              "AL",
+              "100%"
+            ],
+            [
+              "Market sizing",
+              "2026-01-19",
+              "2026-02-20",
+              "task",
+              "MK",
+              "80%"
+            ],
+            [
+              "Steering committee",
+              "2026-02-24",
+              "",
+              "milestone",
+              "",
+              ""
+            ],
+            [
+              "Delivery",
+              "",
+              "",
+              "group",
+              "",
+              ""
+            ],
+            [
+              "Design",
+              "2026-02-23",
+              "2026-03-27",
+              "task",
+              "JS",
+              "40%"
+            ],
+            [
+              "Pilot",
+              "2026-03-23",
+              "2026-05-08",
+              "task",
+              "RT",
+              "0%"
+            ],
+            [
+              "Rollout",
+              "2026-05-04",
+              "2026-06-26",
+              "task",
+              "AL",
+              "0%"
+            ],
+            [
+              "Go-live",
+              "2026-06-29",
+              "",
+              "milestone",
+              "",
+              ""
+            ]
+          ],
+          "options": {
+            "annotations": [],
+            "gantt": {
+              "today": "2026-03-10"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4tripi14g2f",
+      "title": "Football field",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4tripi15asz",
+          "type": "football",
+          "orientation": "v",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "",
+              "Trading comps",
+              "Precedent deals",
+              "DCF",
+              "52-week range",
+              "LBO"
+            ],
+            [
+              "Low",
+              "38",
+              "46",
+              "44",
+              "31",
+              "35"
+            ],
+            [
+              "High",
+              "55",
+              "68",
+              "63",
+              "52",
+              "49"
+            ],
+            [
+              "Midpoint",
+              "46",
+              "57",
+              "53",
+              "41",
+              "42"
+            ]
+          ],
+          "options": {
+            "annotations": [
+              {
+                "id": "a0",
+                "type": "valueline",
+                "value": "50",
+                "label": "Offer {value}"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4tripi16m2r",
+      "title": "Radar",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4tripi17dx9",
+          "type": "radar",
+          "orientation": "v",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "",
+              "Price",
+              "Quality",
+              "Service",
+              "Reach",
+              "Brand",
+              "Speed"
+            ],
+            [
+              "Us",
+              "7",
+              "9",
+              "8",
+              "6",
+              "7",
+              "9"
+            ],
+            [
+              "Market",
+              "8",
+              "6",
+              "5",
+              "8",
+              "6",
+              "5"
+            ]
+          ],
+          "options": {
+            "annotations": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4tripi18qlr",
+      "title": "Sunburst",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4tripi19w5o",
+          "type": "sunburst",
+          "orientation": "v",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "Region",
+              "Country",
+              "Revenue"
+            ],
+            [
+              "Europe",
+              "Germany",
+              "42"
+            ],
+            [
+              "Europe",
+              "France",
+              "31"
+            ],
+            [
+              "Europe",
+              "Spain",
+              "18"
+            ],
+            [
+              "Americas",
+              "United States",
+              "66"
+            ],
+            [
+              "Americas",
+              "Brazil",
+              "21"
+            ],
+            [
+              "Asia",
+              "Japan",
+              "28"
+            ],
+            [
+              "Asia",
+              "India",
+              "24"
+            ]
+          ],
+          "options": {
+            "annotations": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "smx4tripi1a0tq",
+      "title": "Butterfly",
+      "subtitle": "Example data",
+      "source": "Illustrative figures",
+      "charts": [
+        {
+          "id": "cmx4tripi1birv",
+          "type": "butterfly",
+          "orientation": "v",
+          "frame": {
+            "x": 40,
+            "y": 96,
+            "w": 880,
+            "h": 396
+          },
+          "sheet": [
+            [
+              "",
+              "18–24",
+              "25–34",
+              "35–44",
+              "45–54",
+              "55+"
+            ],
+            [
+              "Women",
+              "14",
+              "31",
+              "26",
+              "18",
+              "11"
+            ],
+            [
+              "Men",
+              "17",
+              "28",
+              "24",
+              "19",
+              "12"
+            ]
+          ],
+          "options": {
+            "annotations": []
+          }
+        }
+      ]
+    }
+  ]
+}
