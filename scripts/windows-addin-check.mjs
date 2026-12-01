@@ -6,11 +6,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
-import { createAddin, startServer } from '../src/main/powerpoint.js';
+import { createAddin, startServer, childEnvironment } from '../src/main/powerpoint.js';
 
 const exec = (command, args, env) => new Promise((resolve, reject) => {
   const safe = args.map((a) => a.replace(/^Import-Certificate .*$/m, ''));
-  execFile(command, safe, { env: { ...process.env, ...env } }, (error, stdout, stderr) => (error ? reject(new Error(stderr || error.message)) : resolve(stdout)));
+  execFile(command, safe, { env: childEnvironment(command, env) }, (error, stdout, stderr) => (error ? reject(new Error(stderr || error.message)) : resolve(stdout)));
 });
 
 const dir = await mkdtemp(path.join(os.tmpdir(), 'cc-win-'));

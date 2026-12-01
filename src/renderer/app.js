@@ -169,6 +169,7 @@ async function run(name) {
 }
 
 let frame = 0;
+let fallback = null;
 let thumbTimer = null;
 let saveTimer = null;
 let watched = '';
@@ -177,9 +178,12 @@ let needsRedraw = false;
 
 function refresh(change = {}) {
   cancelAnimationFrame(frame);
+  clearTimeout(fallback);
   // a selection change queued right after an edit must not swallow its redraw
   needsRedraw ||= !change.selectionOnly;
   const draw = () => {
+    cancelAnimationFrame(frame);
+    clearTimeout(fallback);
     const full = needsRedraw;
     needsRedraw = false;
     if (full) renderCanvas();
@@ -203,9 +207,13 @@ function refresh(change = {}) {
       try { localStorage.setItem(AUTOSAVE, JSON.stringify({ project: state.project, file: state.file, dirty: state.dirty })); } catch { /* storage unavailable */ }
     }, 500);
   };
-  // rAF pauses in hidden windows, so fall back to a timer there
+  // rAF pauses or crawls in hidden and covered windows (Windows does not always
+  // report them as hidden), so a timer draws if no frame arrives
   if (document.hidden) draw();
-  else frame = requestAnimationFrame(draw);
+  else {
+    frame = requestAnimationFrame(draw);
+    fallback = setTimeout(draw, 100);
+  }
 }
 
 function restoreSession() {
@@ -227,6 +235,15 @@ window.chartCraftSelfTest = async () => {
   const project = { slides: CHART_TYPES.map((t) => createSlide(t.id)) };
   replaceProject(project);
   const wait = () => new Promise((r) => setTimeout(r, 60));
+  // wait for the app to draw by itself, however slow the machine is
+  const until = async (test) => {
+    for (let i = 0; i < 100; i++) {
+      if (test()) return true;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return false;
+  };
+  const shows = (value) => $('#canvas').textContent.includes(value);
   let drawn = 0;
   for (let i = 0; i < CHART_TYPES.length; i++) {
     goTo(i);
@@ -248,13 +265,11 @@ window.chartCraftSelfTest = async () => {
   const cell = $('#grid input[data-r="1"][data-c="1"]');
   cell.value = '999';
   cell.dispatchEvent(new Event('input', { bubbles: true }));
-  await wait();
-  checks.datasheetEdit = $('#canvas').textContent.includes('999');
+  checks.datasheetEdit = await until(() => shows('999'));
   undo();
-  await wait();
-  checks.undo = !$('#canvas').textContent.includes('999');
+  checks.undo = checks.datasheetEdit && await until(() => !shows('999'));
   redo();
-  await wait();
+  await until(() => shows('999'));
   const { bytes, errors } = await exportPptx(state.project);
   checks.pptx = !errors.length && bytes.length > 10000;
   const reopened = await readProjectFromPptx(bytes);

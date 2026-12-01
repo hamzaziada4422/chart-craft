@@ -150,8 +150,20 @@ export async function startServer(root, credentials, port = PORT) {
   return { port: servers[0].address().port, close: () => servers.forEach((s) => s.close()) };
 }
 
+/**
+ * Windows PowerShell started from PowerShell 7 inherits a module path that hides
+ * its own certificate tools, so let it build its default one.
+ */
+export function childEnvironment(command, extra = {}, base = process.env) {
+  const env = { ...base, ...extra };
+  if (/powershell(\.exe)?$/i.test(command)) {
+    for (const key of Object.keys(env)) if (key.toLowerCase() === 'psmodulepath') delete env[key];
+  }
+  return env;
+}
+
 const run = (command, args, env) => new Promise((resolve, reject) => {
-  execFile(command, args, { env: { ...process.env, ...env } }, (error, stdout, stderr) => {
+  execFile(command, args, { env: childEnvironment(command, env) }, (error, stdout, stderr) => {
     if (error) reject(new Error(`${path.basename(command)} failed: ${(stderr || error.message).trim()}`));
     else resolve(stdout);
   });
@@ -172,6 +184,7 @@ extendedKeyUsage = serverAuth
 `;
 
 const WINDOWS_CREATE = `$ErrorActionPreference = 'Stop'
+Import-Module Microsoft.PowerShell.Security
 $c = New-SelfSignedCertificate -DnsName 'localhost' -CertStoreLocation 'Cert:\\CurrentUser\\My' -FriendlyName 'Chart Craft localhost' -NotAfter (Get-Date).AddDays(825) -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.1','2.5.29.19={text}')
 $p = ConvertTo-SecureString -String $env:CC_PASS -AsPlainText -Force
 Export-PfxCertificate -Cert $c -FilePath $env:CC_PFX -Password $p | Out-Null

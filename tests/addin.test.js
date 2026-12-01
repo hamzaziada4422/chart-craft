@@ -18,7 +18,7 @@ import { arrowOf, targetAt, retarget } from '../src/core/targets.js';
 import { renderSlide } from '../src/core/project.js';
 import { createZip } from '../src/core/zip.js';
 import { allCommands, ribbon, ELEMENT_COMMANDS, elementFor } from '../src/addin/commands.js';
-import { manifestXml, createAddin, startServer } from '../src/main/powerpoint.js';
+import { manifestXml, createAddin, startServer, childEnvironment } from '../src/main/powerpoint.js';
 import { CHART_TYPES } from '../src/core/charts/registry.js';
 import { checkPackage, textOf, unpack } from './helpers/package.js';
 import { assertWellFormed } from './helpers/xml.js';
@@ -496,4 +496,10 @@ test('format, order, group and slide buttons act on the selected shapes', async 
   assert.equal(fake.shapes[0].textFrame.textRange.font.bold, true);
   assert.equal(fake.shapes[0].textFrame.textRange.paragraphFormat.bulletFormat.visible, true);
   await assert.rejects(createHost(recordingPowerPoint(0)).formatShapes({ kind: 'fill', value: 'FF0000' }), /Select one or more shapes/);
+});
+
+test('Windows PowerShell is not given the PowerShell 7 module path', () => {
+  const env = childEnvironment('powershell.exe', { CC_PASS: 'x' }, { PSModulePath: 'C:/pwsh', Path: 'p' });
+  assert.deepEqual(env, { Path: 'p', CC_PASS: 'x' });
+  assert.equal(childEnvironment('/usr/bin/openssl', {}, { PSModulePath: 'keep' }).PSModulePath, 'keep');
 });
