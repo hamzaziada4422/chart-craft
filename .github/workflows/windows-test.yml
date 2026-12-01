@@ -1,5 +1,5 @@
-# Runs the shipped Windows installers on a GitHub Windows machine.
-# The installers are attached to a release named "windows-test" in this repository.
+# Builds the Windows installers from this code on a GitHub Windows machine,
+# then installs and launches them there.
 name: Windows installer test
 on: workflow_dispatch
 permissions:
@@ -7,13 +7,20 @@ permissions:
 jobs:
   test:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
     steps:
       - uses: actions/checkout@v4
-      - name: Download the installers
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download windows-test --pattern "*.exe" --dir dist
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Chart tests
+        run: node --test tests/core.test.js tests/charts.test.js
+      - name: Build the EXEs
+        run: npx electron-builder --win --x64 --publish never
       - name: Install, launch and check
         shell: pwsh
         run: ./scripts/windows-check.ps1 -Dist dist -Out out
@@ -22,3 +29,9 @@ jobs:
         with:
           name: windows-results
           path: out
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: windows-installers
+          path: dist/*.exe
+          retention-days: 7
