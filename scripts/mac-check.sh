@@ -16,6 +16,10 @@ for arch in arm64 x64; do
     echo "skipped: Intel self-test (this machine cannot run Intel apps)"
     continue
   fi
+  if [ "$arch" = arm64 ] && [ "$(uname -m)" != arm64 ]; then
+    echo "skipped: Apple silicon self-test (this is an Intel machine); signature checked only"
+    continue
+  fi
   "$app/Contents/MacOS/Chart Craft" --smoke "$out/smoke-$arch"
   echo "ok: $arch self-test"
 done

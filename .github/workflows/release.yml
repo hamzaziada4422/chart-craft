@@ -1,13 +1,21 @@
 # Builds the installers on GitHub's Windows and Mac machines, tests them there,
 # and adds each platform to the release only if its checks passed.
 name: Build, test and release
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Which installers to build
+        type: choice
+        options: [all, mac, windows]
+        default: all
 permissions:
   contents: read
 env:
   CSC_IDENTITY_AUTO_DISCOVERY: "false"
 jobs:
   windows:
+    if: inputs.platform != 'mac'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -35,7 +43,8 @@ jobs:
           path: dist/*.exe
           retention-days: 7
   mac:
-    runs-on: macos-15
+    if: inputs.platform != 'windows'
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
