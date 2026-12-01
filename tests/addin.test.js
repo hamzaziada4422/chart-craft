@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createProject, createChart } from '../src/core/project.js';
 import { exportPptx } from '../src/core/export/pptx.js';
-import { drawOnSlide, inspectSlide, followShape, treeChildren } from '../src/core/export/inject.js';
+import { drawOnSlide, inspectSlide, followShape, treeChildren, withoutEmptyPlaceholders } from '../src/core/export/inject.js';
 import { createHost, fromBase64, toBase64 } from '../src/addin/ppt.js';
 import { addElement } from '../src/core/export/inject.js';
 import { ELEMENTS } from '../src/core/export/elements.js';
@@ -514,4 +514,22 @@ test('Windows PowerShell is not given the PowerShell 7 module path', () => {
   const env = childEnvironment('powershell.exe', { CC_PASS: 'x' }, { PSModulePath: 'C:/pwsh', Path: 'p' });
   assert.deepEqual(env, { Path: 'p', CC_PASS: 'x' });
   assert.equal(childEnvironment('/usr/bin/openssl', {}, { PSModulePath: 'keep' }).PSModulePath, 'keep');
+});
+
+test('empty placeholders under a new chart are removed, titles and filled boxes stay', () => {
+  const sp = (name, ph, text, box) => `<p:sp><p:nvSpPr><p:cNvPr id="${name.length}" name="${name}"/><p:cNvSpPr/><p:nvPr><p:ph ${ph}/></p:nvPr></p:nvSpPr><p:spPr>${box ? `<a:xfrm><a:off x="${box[0] * 12700}" y="${box[1] * 12700}"/><a:ext cx="${box[2] * 12700}" cy="${box[3] * 12700}"/></a:xfrm>` : ''}</p:spPr><p:txBody><a:bodyPr/><a:p>${text ? `<a:r><a:t>${text}</a:t></a:r>` : ''}</a:p></p:txBody></p:sp>`;
+  const xml = `<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree><p:nvGrpSpPr/><p:grpSpPr/>`
+    + sp('Title', 'type="title"', '', [50, 20, 800, 60])
+    + sp('Empty body', 'idx="1"', '', [50, 100, 860, 400])
+    + sp('Inherited body', 'idx="2"', '', null)
+    + sp('Typed body', 'type="body" idx="3"', 'Keep me', [50, 100, 860, 400])
+    + sp('Far away', 'idx="4"', '', [0, 500, 100, 30])
+    + `</p:spTree></p:cSld></p:sld>`;
+  const out = withoutEmptyPlaceholders(xml, { x: 100, y: 120, w: 700, h: 360 });
+  assert.ok(out.includes('name="Title"'));
+  assert.ok(!out.includes('Empty body'));
+  assert.ok(!out.includes('Inherited body'));
+  assert.ok(out.includes('Keep me'));
+  assert.ok(out.includes('Far away'));
+  assertWellFormed(out);
 });

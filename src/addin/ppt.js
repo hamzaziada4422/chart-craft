@@ -26,8 +26,10 @@ export function createHost({ PowerPoint, Office }) {
 
   // PowerPoint calls must not overlap: each one waits for the one before
   let queue = Promise.resolve();
-  const serial = (job) => {
-    const result = queue.then(() => PowerPoint.run(job));
+  // a call PowerPoint never answers must not freeze every call queued behind it
+  const timeout = (ms) => new Promise((_, reject) => setTimeout(() => reject(new Error('PowerPoint did not answer in time. Try again.')), ms));
+  const serial = (job, ms = 45000) => {
+    const result = queue.then(() => Promise.race([PowerPoint.run(job), timeout(ms)]));
     queue = result.catch(() => {});
     return result;
   };

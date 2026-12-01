@@ -269,6 +269,7 @@ export async function drawOnSlide(bytes, request) {
 
   if (old) xml = xml.slice(0, old.range.start) + group.xml + xml.slice(old.range.end);
   else {
+    xml = withoutEmptyPlaceholders(xml, payload.drawn);
     const { end } = treeChildren(xml);
     // extension lists must stay the last child of the tree
     const ext = treeChildren(xml).children.find((c) => c.name === 'p:extLst');
@@ -281,6 +282,36 @@ export async function drawOnSlide(bytes, request) {
   files.set(relsName, rels);
   files.set('[Content_Types].xml', types);
   return { bytes: await createZip([...files].map(([name, data]) => ({ name, data }))), shapeName, payload };
+}
+
+
+const CONTENT_PLACEHOLDER = /^(?:body|obj|chart|tbl|dgm|media|clipArt|pic)$/;
+
+/**
+ * Empty "Click to add text" boxes under a new chart swallow its clicks and show their
+ * icons through it, so the ones the chart covers go. Titles and anything with text stay.
+ */
+export function withoutEmptyPlaceholders(xml, area) {
+  const { children } = treeChildren(xml);
+  let out = xml;
+  for (const child of [...children].reverse()) {
+    if (child.name !== 'p:sp') continue;
+    const shape = out.slice(child.start, child.end);
+    const ph = shape.match(/<p:ph\b([^>]*)\/?>/);
+    if (!ph || /<a:t>[^<]*\S/.test(shape)) continue;
+    const type = ph[1].match(/\btype="([^"]+)"/)?.[1];
+    if (type && !CONTENT_PLACEHOLDER.test(type)) continue;
+    const o = shape.match(/<a:off\s+x="(-?\d+)"\s+y="(-?\d+)"/);
+    const e = shape.match(/<a:ext\s+cx="(\d+)"\s+cy="(\d+)"/);
+    if (o && e) {
+      const box = { x: o[1] / EMU, y: o[2] / EMU, w: e[1] / EMU, h: e[2] / EMU };
+      const w = Math.min(box.x + box.w, area.x + area.w) - Math.max(box.x, area.x);
+      const h = Math.min(box.y + box.h, area.y + area.h) - Math.max(box.y, area.y);
+      if (w <= 0 || h <= 0 || (w * h) / (box.w * box.h) < 0.25) continue;
+    }
+    out = out.slice(0, child.start) + out.slice(child.end);
+  }
+  return out;
 }
 
 /** Add one ribbon element to the slide, centred unless `at` gives its top-left corner. */

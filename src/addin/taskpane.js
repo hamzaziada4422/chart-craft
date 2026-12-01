@@ -27,9 +27,14 @@ const autoUpdate = () => $('#auto-update').checked;
 const snapshot = () => JSON.stringify([currentChart(), state.project.style, useTheme()]);
 const dirty = () => Boolean(link) && snapshot() !== applied;
 
+// what the last selection check found, so "nothing happens" can be diagnosed from the pane
+let note = '';
+let selections = 0;
+const setNote = (text) => { note = text; show(); };
+
 function show() {
   const label = $('#ppt-state');
-  label.textContent = link ? (dirty() ? 'Editing a chart · changes not on the slide yet' : 'Editing the chart on your slide') : 'New chart · not on a slide yet';
+  label.textContent = (link ? (dirty() ? 'Editing a chart · changes not on the slide yet' : 'Editing the chart on your slide') : 'New chart · not on a slide yet') + (note ? ` · ${note}` : '');
   $('[data-ppt="ppt-apply"]').disabled = !link || !dirty() || busy > 0;
 }
 
@@ -77,6 +82,7 @@ async function apply() {
     applied = snapshot();
   }
   status('Slide updated');
+  show();
   if (dirty() && autoUpdate()) schedule();
 }
 
@@ -126,6 +132,7 @@ async function follow() {
   following = true;
   try {
     const found = await getHost().selectedChart();
+    setNote(found ? `selection: ${found.part ? 'part of' : ''} chart ${found.payload.chart.type}` : 'selection: not a Chart Craft chart');
     const same = found && link && found.payload.chart.id === link.chartId && found.slideId === link.slideId;
     // leaving a chart is the moment to pick up what was changed on it (once, not on every later click)
     if (link && !same && !link.settled) {
@@ -149,7 +156,7 @@ async function follow() {
     if (found.part) point(found.part);
   } finally {
     following = false;
-    if (again) { again = false; setTimeout(() => follow().catch(() => {}), 0); }
+    if (again) { again = false; setTimeout(() => follow().catch((e) => setNote(`selection error: ${e.message}`)), 0); }
   }
 }
 
@@ -278,7 +285,13 @@ window.Office?.onReady((info) => {
       }
     });
   }
-  window.Office.context?.document?.addHandlerAsync(window.Office.EventType.DocumentSelectionChanged, () => { follow().catch(() => {}); });
+  window.Office.context?.document?.addHandlerAsync(window.Office.EventType.DocumentSelectionChanged, () => {
+    selections++;
+    setNote(`selection event ${selections}`);
+    follow().catch((e) => setNote(`selection error: ${e.message}`));
+  }, (result) => {
+    if (result.status !== window.Office.AsyncResultStatus.Succeeded) setNote(`could not listen for selection: ${result.error?.message}`);
+  });
   follow().catch(() => {});
 });
 
