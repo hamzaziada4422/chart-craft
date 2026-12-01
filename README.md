@@ -6,6 +6,31 @@ Chart Craft is an independent implementation written from public documentation o
 how this class of tool behaves. It contains no code, templates or artwork from
 think-cell, and is not affiliated with or endorsed by think-cell.
 
+## Get started (for people you share this with)
+
+You need Microsoft 365 PowerPoint for the add-in. The app also works on its own.
+
+**Windows**
+1. From **Releases**, download `Chart-Craft-1.2.0-win-x64-setup.exe` and run it.
+   If Windows warns you: **More info → Run anyway**.
+2. Open Chart Craft and press **Add to PowerPoint**. Choose **Set up**, then **Yes** on
+   the Windows security warning about the `localhost` certificate.
+3. Close PowerPoint completely, open it again, and use the **Chart Craft** tab.
+
+**Mac**
+1. Download the DMG (`arm64` for Apple silicon, `x64` for Intel) and drag Chart Craft
+   to Applications. First launch: **System Settings → Privacy & Security → Open Anyway**.
+2. Open PowerPoint once, then in Chart Craft press **Add to PowerPoint** and enter your
+   password when macOS asks.
+3. Quit and reopen PowerPoint. Pick **Chart Craft** under **Home → Add-ins**.
+
+Keep Chart Craft running while you use the tab. **PowerPoint → Remove Add-in** undoes
+the setup.
+
+**If the tab does not appear:** check Chart Craft is running, quit PowerPoint fully and
+reopen it, then look under **Home → Add-ins** for developer add-ins. Work or school
+accounts may block add-ins that did not come from the store.
+
 ## What it does
 
 - **23 chart types**: stacked, clustered and 100% columns and bars; line, stacked and

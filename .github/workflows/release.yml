@@ -1,5 +1,5 @@
 # Builds the installers on GitHub's Windows and Mac machines, tests them there,
-# and publishes them as a release only if every check passed.
+# and adds each platform to the release only if its checks passed.
 name: Build, test and release
 on: workflow_dispatch
 permissions:
@@ -35,7 +35,7 @@ jobs:
           path: dist/*.exe
           retention-days: 7
   mac:
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -55,8 +55,8 @@ jobs:
           name: mac-installers
           path: dist/*.dmg
           retention-days: 7
-  release:
-    needs: [windows, mac]
+  publish-windows:
+    needs: windows
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -64,17 +64,32 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: "*-installers"
+          name: windows-installers
           path: installers
-          merge-multiple: true
-      - name: Publish the release
+      - name: Add the Windows installers to the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(node -p "require('./package.json').version")
-          notes="Windows and Mac installers built from commit $GITHUB_SHA. They passed the install and launch checks on GitHub's machines. Not code-signed: see the README for the first-launch steps."
-          if gh release view "v$version" >/dev/null 2>&1; then
-            gh release upload "v$version" installers/* --clobber
-          else
-            gh release create "v$version" installers/* --target "$GITHUB_SHA" --title "Chart Craft $version" --notes "$notes"
-          fi
+          notes="Installers built from commit $GITHUB_SHA. Each platform's files are added only after its install and launch checks pass on GitHub's machines. Not code-signed: see the README for first-launch steps."
+          gh release view "v$version" >/dev/null 2>&1 || gh release create "v$version" --target "$GITHUB_SHA" --title "Chart Craft $version" --notes "$notes" || true
+          gh release upload "v$version" installers/* --clobber
+  publish-mac:
+    needs: mac
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-installers
+          path: installers
+      - name: Add the Mac installers to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          notes="Installers built from commit $GITHUB_SHA. Each platform's files are added only after its install and launch checks pass on GitHub's machines. Not code-signed: see the README for first-launch steps."
+          gh release view "v$version" >/dev/null 2>&1 || gh release create "v$version" --target "$GITHUB_SHA" --title "Chart Craft $version" --notes "$notes" || true
+          gh release upload "v$version" installers/* --clobber
