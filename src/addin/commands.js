@@ -92,18 +92,14 @@ export const PANE_COMMANDS = [
 /** The Chart Craft tab: groups of buttons and menus. `icon` names a generated icon. */
 export function ribbon() {
   const inserts = insertCommands();
-  const group = (names) => inserts.filter((c) => names.includes(c.group));
   const menu = (id, label, icon, commands) => ({ id, label, icon, commands });
   const button = (command, icon, label = command.label) => ({ id: command.id, label, icon, command });
   const find = (list, id) => list.find((c) => c.id === id);
   return [
     { id: 'Charts', label: 'Insert', controls: [
       button(find(PANE_COMMANDS, 'open_library'), 'library'),
-      menu('Columns', 'Column & bar', 'column', group(['Column & bar'])),
-      menu('Lines', 'Line & area', 'line', group(['Line & area'])),
-      menu('Bridges', 'Waterfall & Mekko', 'waterfall', group(['Waterfall', 'Mekko'])),
-      menu('Shares', 'Pie & scatter', 'pie', group(['Pie', 'Scatter & bubble'])),
-      menu('Plans', 'Gantt & more', 'gantt', group(['Timeline', 'Special'])),
+      menu('Charts', 'Charts', 'column', gallery(inserts)),
+      menu('MoreCharts', 'More charts', 'gantt', rest(inserts)),
     ] },
     { id: 'Elements', label: 'Elements', controls: [
       button(find(ELEMENT_BUTTONS, 'element_textbox'), 'textbox'),
@@ -145,6 +141,16 @@ export function ribbon() {
     ] },
   ];
 }
+
+/** The chart gallery in the order and with the names think-cell shows them. */
+const GALLERY = [
+  ['stacked', 'Stacked Column/Bar'], ['percent', '100% Column/Bar'], ['clustered', 'Clustered Column/Bar'],
+  ['waterfall', 'Build-Up Waterfall'], ['waterfallDown', 'Build-Down Waterfall'], ['mekko', 'Mekko (% Axis)'],
+  ['combo', 'Combination'], ['line', 'Line/Profile'], ['area', 'Stacked Area'], ['area100', '100% Area'],
+  ['mekkoUnit', 'Mekko (Unit Axis)'], ['pie', 'Pie'], ['doughnut', 'Doughnut'], ['scatter', 'Scatter'], ['bubble', 'Bubble'], ['gantt', 'Gantt/Timeline'],
+];
+const gallery = (inserts) => GALLERY.map(([type, label]) => inserts.find((c) => c.type === type) && { ...inserts.find((c) => c.type === type), label }).filter(Boolean);
+const rest = (inserts) => inserts.filter((c) => !GALLERY.some(([type]) => type === c.type));
 
 export const allCommands = () => ribbon().flatMap((g) => g.controls.flatMap((c) => (c.commands ? c.commands : c.command ? [c.command] : [])));
 

@@ -6,6 +6,7 @@ import { allCommands, elementFor, INSERT_PREFIX } from './commands.js';
 import { cellFor } from '../core/export/readback.js';
 import { readXlsx, sliceRange } from '../core/import/xlsx.js';
 import { normalizeSheet } from '../core/data.js';
+import { changeType } from '../renderer/actions.js';
 import { state, replaceProject, subscribe, currentChart, select, mutate } from '../renderer/state.js';
 import { createProject, createChart, uid, renderSlide } from '../core/project.js';
 import { anchorPoints, retarget } from '../core/targets.js';
@@ -380,11 +381,13 @@ const paneCommands = {
   'ppt-library': () => showLibrary(),
   'ppt-sync': () => runCommand('apply_slide_edits'),
   'ppt-excel': openInExcel,
+  // switching the type keeps the numbers; the slide follows
+  'ppt-type': (button) => changeType(button.dataset.type),
 };
 
 document.addEventListener('click', (event) => {
   const button = event.target.closest('[data-ppt]');
-  if (button) Promise.resolve(paneCommands[button.dataset.ppt]()).catch(report);
+  if (button) Promise.resolve(paneCommands[button.dataset.ppt](button)).catch(report);
 });
 
 // charts picked in the library go straight onto the current slide

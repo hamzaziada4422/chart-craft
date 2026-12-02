@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { toolbarLayout, uiName, parseUiName, isUiName, TOOLBAR_BUTTONS, BUTTON_HEIGHT } from '../src/addin/toolbar.js';
-import { allCommands } from '../src/addin/commands.js';
+import { allCommands, ribbon } from '../src/addin/commands.js';
 import { parseShapeName } from '../src/core/export/readback.js';
 
 const slide = { width: 960, height: 540 };
@@ -91,4 +91,17 @@ test('a CAGR arrow rises with the data and stays clear of the columns it passes 
       assert.ok(lineY < anchors.cats[ci].topPx, `${type}: arrow above column ${ci}`);
     }
   }
+});
+
+test('the Charts gallery lists think-cell\'s sixteen charts in its order and names, other types under More charts', () => {
+  const insert = ribbon().find((g) => g.id === 'Charts');
+  const charts = insert.controls.find((c) => c.id === 'Charts');
+  assert.deepEqual(charts.commands.map((c) => c.label), [
+    'Stacked Column/Bar', '100% Column/Bar', 'Clustered Column/Bar', 'Build-Up Waterfall', 'Build-Down Waterfall', 'Mekko (% Axis)',
+    'Combination', 'Line/Profile', 'Stacked Area', '100% Area', 'Mekko (Unit Axis)', 'Pie', 'Doughnut', 'Scatter', 'Bubble', 'Gantt/Timeline',
+  ]);
+  const more = insert.controls.find((c) => c.id === 'MoreCharts');
+  const all = [...charts.commands, ...more.commands].map((c) => c.id);
+  assert.equal(new Set(all).size, all.length, 'no chart appears twice');
+  assert.ok(all.includes('insert_stackedBar') && all.includes('insert_football'));
 });
