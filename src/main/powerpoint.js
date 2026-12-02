@@ -87,6 +87,11 @@ export function manifestXml(port = PORT) {
   </DefaultSettings>
   <Permissions>ReadWriteDocument</Permissions>
   <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Requirements>
+      <bt:Sets DefaultMinVersion="1.1">
+        <bt:Set Name="SharedRuntime"/>
+      </bt:Sets>
+    </Requirements>
     <Hosts>
       <Host xsi:type="Presentation">
         <Runtimes>
@@ -276,13 +281,27 @@ export function createAddin({ dir, platform = process.platform, home = os.homedi
     createCertificate,
     daysLeft,
 
-    /** Make a new certificate before the old one runs out, and trust it. */
+    /**
+     * Make a new certificate before the old one runs out, and trust it. If anything fails
+     * (for example the user cancels the confirmation) the old files are put back.
+     */
     async renewCertificate() {
-      const thumbprint = await readFile(file('thumbprint'), 'utf8').catch(() => '');
-      await rm(file('cert.pfx'), { force: true });
-      await rm(file('cert.pem'), { force: true });
-      await this.install();
-      if (platform === 'win32' && /^[0-9a-f]{40}$/i.test(thumbprint)) await exec('certutil.exe', ['-user', '-delstore', 'Root', thumbprint]).catch(() => {});
+      const names = ['cert.pfx', 'cert.cer', 'cert.pem', 'key.pem', 'pass', 'thumbprint'];
+      const saved = {};
+      for (const name of names) saved[name] = await readFile(file(name)).catch(() => null);
+      const oldThumbprint = saved.thumbprint?.toString('utf8') || '';
+      try {
+        for (const name of names) await rm(file(name), { force: true });
+        await this.install();
+      } catch (error) {
+        for (const name of names) {
+          if (saved[name]) await writeFile(file(name), saved[name]);
+          else await rm(file(name), { force: true });
+        }
+        throw error;
+      }
+      // the new certificate is trusted: only now drop the old one
+      if (platform === 'win32' && /^[0-9a-f]{40}$/i.test(oldThumbprint)) await exec('certutil.exe', ['-user', '-delstore', 'Root', oldThumbprint]).catch(() => {});
     },
 
     async isInstalled() {
@@ -333,7 +352,14 @@ export function createAddin({ dir, platform = process.platform, home = os.homedi
       } else if (platform === 'win32') {
         await quietly(exec('reg.exe', ['delete', REGISTRY, '/v', ADDIN_ID, '/f']));
         const thumbprint = await readFile(file('thumbprint'), 'utf8').catch(() => '');
-        if (/^[0-9a-f]{40}$/i.test(thumbprint)) await quietly(exec('certutil.exe', ['-user', '-delstore', 'Root', thumbprint]));
+        if (/^[0-9a-f]{40}$/i.test(thumbprint)) {
+          try {
+            await exec('certutil.exe', ['-user', '-delstore', 'Root', thumbprint]);
+          } catch (error) {
+            // keep the record of the certificate, so removing it can be tried again
+            throw new Error(`The add-in was unregistered, but Windows would not remove its certificate (${error.message}). Run Remove Add-in again, or delete “Chart Craft localhost” in certmgr.msc.`);
+          }
+        }
       }
       await rm(dir, { recursive: true, force: true });
     },

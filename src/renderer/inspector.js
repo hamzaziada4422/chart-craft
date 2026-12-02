@@ -95,6 +95,7 @@ function chartPanel() {
     out.push(opt('Legend', 'legend', (set) => choose(o.legend || 'auto', [['auto', 'Automatic'], ['right', 'Right'], ['top', 'Top'], ['bottom', 'Bottom'], ...(category ? [['series', 'Series labels']] : []), ['none', 'None']], (v) => set(v === 'auto' ? undefined : v))));
 
     out.push(h('h3', {}, 'Number format'));
+    out.push(opt('Percent decimals', 'pctDecimals', (set) => choose(o.pctDecimals ?? 0, [[0, '0'], [1, '1'], [2, '2']], (v) => set(Number(v) || undefined))));
     out.push(opt('Decimals', 'numberFormat.decimals', (set) => choose(nf.decimals ?? 'auto', [['auto', 'Automatic'], [0, '0'], [1, '1'], [2, '2'], [3, '3']], (v) => set(v === 'auto' ? undefined : Number(v)))));
     out.push(opt('Prefix', 'numberFormat.prefix', (set) => text(nf.prefix, set)));
     out.push(opt('Suffix', 'numberFormat.suffix', (set) => text(nf.suffix, set)));

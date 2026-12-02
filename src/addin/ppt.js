@@ -141,7 +141,7 @@ export function createHost({ PowerPoint, Office }) {
         let area = target || defaultSlideFrame(width, height);
         if (!target && info.charts.length) {
           // a new chart never lands exactly on top of an existing one: cascade it down and to the right
-          const step = Math.min(36 * info.charts.length, area.w / 3, area.h / 3);
+          const step = Math.min(24 * info.charts.length, 72);
           area = { x: area.x + step, y: area.y + step, w: area.w - step, h: area.h - step };
         }
         const columns = Math.ceil(Math.sqrt(items.length));
@@ -232,13 +232,17 @@ export function createHost({ PowerPoint, Office }) {
           }
           // cell by cell: the pane wins where it changed a cell, the slide wins everywhere else
           const old = target.payload.chart.sheet || [];
-          const sheet = folded.chart.sheet.map((row) => [...row]);
-          chart.sheet.forEach((row, r) => row.forEach((value, c) => {
-            if (value !== (old[r]?.[c] ?? '')) {
-              sheet[r] = sheet[r] || [];
-              sheet[r][c] = value;
-            }
-          }));
+          // a row or column was added or removed in the pane: cells no longer line up, so the pane's sheet wins
+          const sameShape = old.length === chart.sheet.length && (old[0]?.length || 0) === (chart.sheet[0]?.length || 0);
+          const sheet = sameShape ? folded.chart.sheet.map((row) => [...row]) : chart.sheet.map((row) => [...row]);
+          if (sameShape) {
+            chart.sheet.forEach((row, r) => row.forEach((value, c) => {
+              if (value !== (old[r]?.[c] ?? '')) {
+                sheet[r] = sheet[r] || [];
+                sheet[r][c] = value;
+              }
+            }));
+          }
           chart = { ...folded.chart, ...chart, options, sheet };
         }
         const result = await drawOnSlide(bytes, { chart, style, useTheme, shapeId: String(shapeId ?? '').split('#')[0] });

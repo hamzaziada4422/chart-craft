@@ -1,6 +1,6 @@
 // Spreadsheet-style editor for the selected chart's data.
 
-import { normalizeSheet, parseDelimited, toDelimited, transposeSheet } from '../core/data.js';
+import { normalizeSheet, parseDelimited, toDelimited, transposeSheet, categoryData } from '../core/data.js';
 import { state, currentChart } from './state.js';
 import { editChart } from './actions.js';
 import { $, h, status } from './dom.js';
@@ -131,7 +131,13 @@ function move(r, c) {
 }
 
 function paste(text, r, c) {
-  const grid = parseDelimited(text.replace(/\r?\n$/, ''));
+  const clean = text.replace(/\r?\n$/, '');
+  // one line without a tab is one value ("1,234", "Smith, John"): let it be typed into the cell
+  if (!clean.includes('\t') && !/[\r\n]/.test(clean)) return false;
+  const lines = clean.split(/\r?\n/);
+  const consistent = (d) => new Set(lines.map((l) => l.split(d).length)).size === 1 && lines[0].split(d).length > 1;
+  const delimiter = clean.includes('\t') ? '\t' : [',', ';'].find(consistent) || '\t';
+  const grid = parseDelimited(clean, delimiter);
   if (grid.length === 1 && grid[0].length === 1) return false;
   setCells(grid.flatMap((row, i) => row.map((v, j) => [r + i, c + j, v])));
   status(`Pasted ${grid.length} × ${Math.max(...grid.map((g) => g.length))} cells`);
@@ -143,6 +149,7 @@ export function sheetCommand(command) {
   if (!chart) return;
   const at = focus || null;
   const sheetNow = normalizeSheet(chart.sheet);
+  if (command === 'transpose' && ['scatter', 'bubble', 'gantt', 'sunburst'].includes(chart.type)) return status('This chart type needs its columns as they are, so rows and columns cannot be swapped.');
   if (command === 'deleteRow' && (!at || at.r < 1 || at.r >= sheetNow.length)) return status('Click a cell in the row you want to delete first.');
   if (command === 'deleteColumn' && (!at || at.c < 1 || at.c >= sheetNow[0].length)) return status('Click a cell in the column you want to delete first.');
   if ((command === 'deleteRow' && sheetNow.length <= 2) || (command === 'deleteColumn' && sheetNow[0].length <= 2)) return status('A chart needs at least one row and one column of data.');
@@ -153,7 +160,7 @@ export function sheetCommand(command) {
     if (command === 'addRow') {
       const index = Math.max(1, r);
       sheet.splice(index, 0, Array(sheet[0].length).fill(''));
-      remapReferences(c, 'series', index - 1, +1);
+      remapReferences(c, 'series', seriesIndexAt(c, index), +1);
     }
     if (command === 'addColumn') {
       const index = Math.max(1, col);
@@ -161,8 +168,9 @@ export function sheetCommand(command) {
       remapReferences(c, 'category', index - 1, +1);
     }
     if (command === 'deleteRow') {
+      const seriesIndex = seriesIndexAt(c, at.r);
       sheet.splice(at.r, 1);
-      remapReferences(c, 'series', at.r - 1, -1);
+      remapReferences(c, 'series', seriesIndex, -1);
     }
     if (command === 'deleteColumn') {
       sheet.forEach((row) => row.splice(at.c, 1));
@@ -174,6 +182,15 @@ export function sheetCommand(command) {
     }
     c.sheet = sheet;
   });
+}
+
+/** Which series a sheet row is (Width, 100% and blank rows are not series); for a new row, the series after it. */
+function seriesIndexAt(chart, row) {
+  if (['scatter', 'bubble', 'gantt', 'sunburst'].includes(chart.type)) return row - 1;
+  const data = categoryData(chart.sheet, { widthRow: chart.type === 'mekkoUnit' });
+  const exact = data.series.find((s) => s.row === row);
+  if (exact) return exact.index;
+  return data.series.find((s) => s.row > row)?.index ?? data.series.length;
 }
 
 /**

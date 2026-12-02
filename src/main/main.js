@@ -40,15 +40,18 @@ async function serveAddin() {
   addinServer = await startServer(SRC, credentials);
   keepRunning();
   startWithSystem(true);
-  renewIfExpiring();
+  renewIfExpiring().catch(() => {});
   return true;
 }
 
 /** The add-in only works while this app runs, so start it (hidden) when the user signs in. */
 function startWithSystem(enabled) {
   if (process.platform !== 'win32' && process.platform !== 'darwin') return;
+  if (!app.isPackaged) return; // a development run would register a bare Electron
   try {
-    app.setLoginItemSettings({ openAtLogin: enabled, openAsHidden: enabled, args: enabled ? ['--hidden'] : [] });
+    // the portable build runs from a temporary folder: register the file the user started
+    const portable = process.env.PORTABLE_EXECUTABLE_FILE;
+    app.setLoginItemSettings({ openAtLogin: enabled, openAsHidden: enabled, name: 'Chart Craft', ...(portable ? { path: portable } : {}), args: enabled ? ['--hidden'] : [] });
   } catch { /* a managed computer may forbid login items; the add-in still works while the app is open */ }
 }
 
@@ -68,6 +71,8 @@ async function renewIfExpiring() {
     await serveAddin();
     await message({ type: 'info', message: 'The certificate was renewed', detail: 'Close PowerPoint and open it again.' });
   } catch (error) {
+    // the old certificate was put back: keep serving with it
+    await serveAddin().catch(() => {});
     dialog.showErrorBox('Could not renew the certificate', error.message);
   }
 }
@@ -77,12 +82,13 @@ function keepRunning() {
   if (process.platform !== 'win32' || tray) return;
   tray = new Tray(nativeImage.createFromPath(path.join(SRC, 'addin', 'icons', 'app-32.png')));
   tray.setToolTip('Chart Craft is serving the PowerPoint add-in');
-  const open = () => { if (win) win.show(); else createWindow(); };
+  const open = () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } else createWindow(); };
   tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open Chart Craft', click: open }, { label: 'Quit', click: () => app.quit() }]));
   tray.on('click', open);
 }
 
-const message = (options) => (win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options));
+// a hidden window cannot own a dialog, so only use it as the parent while it is visible
+const message = (options) => (win?.isVisible() ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options));
 
 async function installAddin() {
   const mac = process.platform === 'darwin';
@@ -92,7 +98,7 @@ async function installAddin() {
     detail: [
       'This will, for your user account only:',
       '• create a security certificate for “localhost” (this computer) and trust it, so PowerPoint can load the add-in over HTTPS',
-      mac ? '• place the add-in file in PowerPoint’s add-in folder' : '• register the add-in in your Office settings in the registry',
+      mac ? '• place the add-in file in PowerPoint’s add-in folder' : '• register the add-in in your Office settings in the registry\n• start Chart Craft in the background when you sign in, so the tab works without opening the app (turn off with Remove Add-in)',
       mac ? 'macOS will ask for your password or Touch ID.' : 'Windows will ask you to confirm the certificate.',
       '', 'Nothing is sent over the internet by Chart Craft. You can undo all of it from Chart Craft’s PowerPoint menu → Remove Add-in.',
     ].join('\n'),
@@ -440,7 +446,11 @@ if (renderAt >= 0) {
     const hidden = process.argv.includes('--hidden');
     // started at sign-in: stay in the background if the add-in is being served
     await createWindow({ show: !hidden });
-    serveAddin().then((served) => { if (hidden && !served) win?.show(); }).catch((error) => win?.webContents.send('notice', `PowerPoint add-in could not start: ${error.message}`));
+    serveAddin().then((served) => { if (hidden && !served) win?.show(); }).catch((error) => {
+      // never leave an invisible process with no way to quit: show the window with the reason
+      win?.show();
+      win?.webContents.send('notice', `PowerPoint add-in could not start: ${error.message}`);
+    });
     app.on('activate', () => { if (!win) createWindow(); });
   });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin' && !addinServer) app.quit(); });

@@ -2,7 +2,7 @@
 // Geometry is computed along a category axis (u) and a value axis (v), then
 // projected to the slide, so every chart works vertically and horizontally.
 
-import { parseNumber, niceTicks, formatPercent, formatNumber } from '../format.js';
+import { parseNumber, niceTicks, formatPercent, formatNumber, autoDecimals } from '../format.js';
 import { categoryData } from '../data.js';
 import { resolveWaterfall, cagr, periodsBetween, parseDate } from '../calc.js';
 import { textWidth, lineHeight, wrapText, smoothCommands } from '../scene.js';
@@ -177,8 +177,14 @@ export function layoutCartesian(ctx) {
   const waterfallValues = family === 'waterfall' ? cats.flatMap((c) => c.segments.map((g) => g.value)) : [];
   const fmt = numberFormatter(options, [...allValues, ...waterfallValues]);
   const pctDecimals = options.pctDecimals ?? 0;
-  // series typed as 12%, 30% keep showing as percentages
-  const seriesPercent = (v) => formatNumber(v, { scale: 0.01, suffix: '%', decimals: 'auto', thousands: false });
+  // series typed as 12%, 30% keep showing as percentages, with the chart's decimals and plus sign
+  const explicitDecimals = Number.isInteger(options.numberFormat?.decimals) ? options.numberFormat.decimals : null;
+  const seriesPercent = (v) => formatNumber(v, { scale: 0.01, suffix: '%', decimals: explicitDecimals ?? 'auto', thousands: false, plusSign: Boolean(options.numberFormat?.plusSign) });
+  // automatic decimals are the same for every label of a series (100, 12.5 -> 100.0, 12.5), but one
+  // small series does not add decimals to the others
+  const decimalsOf = new Map(model.data.series.map((s) => [s.index, autoDecimals(s.values, options.numberFormat?.scale || 1)]));
+  const fmtSeries = (s, v) => (s?.percent ? seriesPercent(v) : explicitDecimals != null || !s ? fmt(v) : fmt(v, { decimals: decimalsOf.get(s.index) }));
+  const totalsDecimals = autoDecimals(cats.map((c) => c.total), options.numberFormat?.scale || 1);
   const showLabels = options.showLabels ?? family !== 'line';
   const showTotals = options.showTotals ?? (((type === 'stacked' || type === 'combo') && barSeries.length > 1) || family === 'mekko');
   const defaultContent = percent ? 'percent' : 'value';
@@ -194,7 +200,7 @@ export function layoutCartesian(ctx) {
 
   const segmentText = (seg, cat) => {
     const share = cat.base ? seg.value / Math.abs(cat.base) : 0;
-    const value = seg.s?.percent ? seriesPercent(seg.value) : fmt(seg.value);
+    const value = fmtSeries(seg.s, seg.value);
     if (content === 'percent') return formatPercent(share, pctDecimals);
     if (content === 'both') return `${value} (${formatPercent(share, pctDecimals)})`;
     if (content === 'series') return seg.s.name;
@@ -316,7 +322,9 @@ export function layoutCartesian(ctx) {
   const catLines = (cat, width) => wrapText(cat.name, size, Math.max(20, width), 3);
   let plot;
   if (horizontal) {
-    const labelW = Math.min(w * 0.3, Math.max(24, ...cats.map((c) => textWidth(c.name, size))) + 10);
+    // negative bars and their labels grow toward the category names: keep a gutter for them
+    const negPad = min < 0 ? textWidth(fmt(min), size) + 8 : 0;
+    const labelW = Math.min(w * 0.3, Math.max(24, ...cats.map((c) => textWidth(c.name, size))) + 10) + negPad;
     plot = {
       x: x + labelW,
       y: y + (family === 'mekko' ? lineHeight(size) : 0) + 4,
@@ -468,6 +476,8 @@ export function layoutCartesian(ctx) {
         return family === 'waterfall' ? c.segments.find((g) => g.s.index === si)?.value ?? null : s?.values[ci] ?? null;
       }
       if (family === 'line') return lines[0]?.values[ci] ?? null;
+      // a cluster has no single total: an arrow with no series chosen follows the first series
+      if (family === 'cluster') return model.data.series[barSeries[0]?.index]?.values[ci] ?? null;
       return c.total;
     },
     level(ci, si) {
@@ -554,18 +564,28 @@ export function layoutCartesian(ctx) {
               ? scene.text(end + off, (u0 + u1) / 2, text, { align: positive ? 'left' : 'right', hit })
               : scene.text((u0 + u1) / 2, end + off, text, { valign: positive ? 'bottom' : 'top', hit });
             movable(chart, key, item);
-          } else if (!placed && !horizontal && family === 'stack' && !lone) {
-            pulled.push({ text, key, hit, y: (box.y + box.y + box.h) / 2, x: box.x + box.w });
+          } else if (!placed && family === 'stack' && !lone) {
+            pulled.push({ text, key, hit, y: box.y + box.h / 2, x: box.x + box.w, cx: box.x + box.w / 2, top: box.y });
           }
         }
       }
-      // too-small segments keep their number: it moves beside the column on a short leader
+      // too-small segments keep their number: it moves beside the column (above a horizontal bar) on a short leader
       if (pulled.length) {
-        const items = pulled.map((p) => ({ ...p, pos: p.y, size: lineHeight(size) }));
-        spread(items, plot.y, plot.y + plot.h);
-        for (const it of items) {
-          scene.line(it.x, it.y, it.x + 4, it.at, { sw: 0.5, stroke: style.lineColor });
-          movable(chart, it.key, scene.text(it.x + 6, it.at, it.text, { align: 'left', hit: it.hit }));
+        if (horizontal) {
+          const items = pulled.map((q) => ({ ...q, pos: q.cx, size: textWidth(q.text, size) + 4 }));
+          spread(items, plot.x, plot.x + plot.w);
+          const baseY = Math.min(...pulled.map((q) => q.top));
+          for (const it of items) {
+            scene.line(it.cx, it.top, it.at, baseY - 6, { sw: 0.5, stroke: style.lineColor });
+            movable(chart, it.key, scene.text(it.at, baseY - 8, it.text, { valign: 'bottom', hit: it.hit }));
+          }
+        } else {
+          const items = pulled.map((q) => ({ ...q, pos: q.y, size: lineHeight(size) }));
+          spread(items, plot.y, plot.y + plot.h);
+          for (const it of items) {
+            scene.line(it.x, it.y, it.x + 4, it.at, { sw: 0.5, stroke: style.lineColor });
+            movable(chart, it.key, scene.text(it.x + 6, it.at, it.text, { align: 'left', hit: it.hit }));
+          }
         }
       }
     }
@@ -670,7 +690,7 @@ export function layoutCartesian(ctx) {
         if (marker !== 'none') drawMarker(scene, marker, p[0], p[1], 3, { fill: pointOpt.color || color, stroke: style.background, sw: 0.5, hit: pHit });
         const label = options.showLineLabels ?? (family === 'line' ? options.showLabels ?? true : true);
         if (!label || pointOpt.hideLabel || so.hideLabels) continue;
-        const text = pointOpt.text || (l.s?.percent ? seriesPercent(v) : fmt(v));
+        const text = pointOpt.text || fmtSeries(l.s, v);
         const item = scene.text(p[0] + (horizontal ? 7 : 0), p[1] - (horizontal ? 0 : 6), text, {
           valign: horizontal ? 'middle' : 'bottom', align: horizontal ? 'left' : 'center', hit: pHit,
           // a line over columns gets a background so its numbers stay readable
@@ -721,7 +741,8 @@ export function layoutCartesian(ctx) {
         }
       }
       const px = val(Math.max(min, Math.min(max, end)));
-      const shown = family === 'mekko' && type === 'mekko' ? fmt(cat.base) : fmt(family === 'waterfall' ? sum(cat.segments.map((g) => g.value)) : total);
+      const allPercent = cat.segments.length > 0 && cat.segments.every((g) => g.s?.percent);
+      const shown = allPercent ? seriesPercent(total) : family === 'mekko' && type === 'mekko' ? fmt(cat.base) : fmt(family === 'waterfall' ? sum(cat.segments.map((g) => g.value)) : total, explicitDecimals == null ? { decimals: totalsDecimals } : {});
       const off = (negative ? -1 : 1) * dir * 3;
       const item = horizontal
         ? scene.text(px + off, center(ci), shown, { align: negative ? 'right' : 'left', bold: true, hit: { kind: 'total', c: ci } })
@@ -754,7 +775,7 @@ export function layoutCartesian(ctx) {
       const hit = { kind: 'category', c: ci };
       if (horizontal) {
         const lines2 = wrapText(cat.name, size, plot.x - x - 8, 2).join('\n');
-        scene.text(plot.x - 6, center(ci), lines2, { align: 'right', hit });
+        scene.text(plot.x - 6 - (min < 0 ? textWidth(fmt(min), size) + 8 : 0), center(ci), lines2, { align: 'right', hit });
         continue;
       }
       const band = slots[ci].band1 - slots[ci].band0;

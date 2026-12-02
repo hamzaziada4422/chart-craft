@@ -1,6 +1,6 @@
 // Number parsing and formatting shared by the datasheet, labels and annotations.
 
-const MAGNITUDE = { k: 1e3, m: 1e6, mn: 1e6, mm: 1e6, b: 1e9, bn: 1e9, t: 1e12, tn: 1e12 };
+const MAGNITUDE = { k: 1e3, m: 1e6, mn: 1e6, mm: 1e6, mio: 1e6, million: 1e6, b: 1e9, bn: 1e9, mrd: 1e9, billion: 1e9, t: 1e12, tn: 1e12 };
 const CURRENCY_CODE = /\b(USD|EUR|GBP|CHF|JPY|CNY|CAD|AUD|SEK|NOK|DKK|INR|AED|SAR|EGP)\b/gi;
 
 /**
@@ -11,18 +11,22 @@ const CURRENCY_CODE = /\b(USD|EUR|GBP|CHF|JPY|CNY|CAD|AUD|SEK|NOK|DKK|INR|AED|SA
 export function parseNumber(raw) {
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
   if (raw == null) return null;
-  let s = String(raw).trim().replace(/−|–|—/g, '-');
+  let s = String(raw).trim().replace(/−|–|—/g, '-')
+    .replace(/\s*\((est|e|a|p)\.?\)$/i, '') // "12 (est.)"
+    .replace(/^[~≈]\s*|[*†‡]+$/g, ''); // "~12", "12*"
   if (!s || /^-+$/.test(s)) return null;
-  s = s.replace(CURRENCY_CODE, '').replace(/[$€£¥\s ]/g, '');
+  if (/^(19|20)\d\d-$/.test(s)) return null; // a year header such as "2024-", not minus 2024
+  s = s.replace(CURRENCY_CODE, '').replace(/[$€£¥\s '’]/g, '');
   let negative = false;
   if (/^\(.*\)$/.test(s)) {
     negative = true;
     s = s.slice(1, -1);
   }
   if (/^[+-]?\(.*\)$/.test(s)) {
-    negative = !negative || s[0] === '-' ? true : negative;
+    negative = true;
     s = s.replace(/^[+-]?\(/, '').slice(0, -1);
   }
+  if (negative && s.startsWith('-')) s = s.slice(1); // "(-5)" is still -5
   if (/-$/.test(s) && !/^-/.test(s)) {
     negative = !negative;
     s = s.slice(0, -1);
@@ -32,7 +36,7 @@ export function parseNumber(raw) {
     scale = 0.01;
     s = s.slice(0, -1);
   } else {
-    const mag = /^(.*?\d\.?)([a-z]{1,2})$/i.exec(s);
+    const mag = /^(.*?\d\.?)([a-z]{1,7})$/i.exec(s);
     if (mag && MAGNITUDE[mag[2].toLowerCase()]) {
       scale = MAGNITUDE[mag[2].toLowerCase()];
       s = mag[1];

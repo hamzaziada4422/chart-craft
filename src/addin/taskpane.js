@@ -53,6 +53,7 @@ async function working(message, job) {
   } finally {
     busy--;
     show();
+    if (!busy) idleWaiters.splice(0).forEach((resolve) => resolve());
     // a selection change that arrived while we were busy is handled now
     if (!busy && again && !following) { again = false; setTimeout(() => follow().catch(() => {}), 0); }
   }
@@ -125,8 +126,18 @@ let again = false;
 let chartSelected = false; // is a Chart Craft chart (or part of one) selected on the slide right now
 
 /** React to the selection on the slide. */
-async function follow() {
-  if (busy || following) { again = true; return; }
+let pendingFollow = null;
+const idleWaiters = [];
+
+/** Resolves once the current selection has been read, even if another read was already running. */
+function follow() {
+  if (busy) return new Promise((resolve) => idleWaiters.push(resolve)).then(follow);
+  if (following) { again = true; return pendingFollow || Promise.resolve(); }
+  pendingFollow = followNow().finally(() => { pendingFollow = null; });
+  return pendingFollow;
+}
+
+async function followNow() {
   following = true;
   try {
     const found = await getHost().selectedChart();

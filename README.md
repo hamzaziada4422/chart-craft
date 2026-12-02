@@ -11,7 +11,7 @@ think-cell, and is not affiliated with or endorsed by think-cell.
 You need Microsoft 365 PowerPoint for the add-in. The app also works on its own.
 
 **Windows**
-1. From **Releases**, download `Chart-Craft-1.2.0-win-x64-setup.exe` and run it.
+1. From **Releases**, download `Chart-Craft-1.3.0-win-x64-setup.exe` and run it.
    If Windows warns you: **More info → Run anyway**.
 2. Open Chart Craft and press **Add to PowerPoint**. Choose **Set up**, then **Yes** on
    the Windows security warning about the `localhost` certificate.
@@ -53,10 +53,10 @@ Download from the repository's **Releases** page (or build locally into `dist/`)
 
 | Platform | File |
 | --- | --- |
-| Mac with Apple silicon | `Chart-Craft-1.2.0-mac-arm64.dmg` |
-| Intel Mac | `Chart-Craft-1.2.0-mac-x64.dmg` |
-| Windows installer | `Chart-Craft-1.2.0-win-x64-setup.exe` |
-| Windows, no install | `Chart-Craft-1.2.0-win-x64-portable.exe` |
+| Mac with Apple silicon | `Chart-Craft-1.3.0-mac-arm64.dmg` |
+| Intel Mac | `Chart-Craft-1.3.0-mac-x64.dmg` |
+| Windows installer | `Chart-Craft-1.3.0-win-x64-setup.exe` |
+| Windows, no install | `Chart-Craft-1.3.0-win-x64-portable.exe` |
 
 The builds are **not signed with a paid developer certificate**.
 

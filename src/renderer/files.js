@@ -133,7 +133,8 @@ export async function copyImage() {
 
 export async function exportCsv() {
   const chart = currentChart();
-  if (chart) await deliver(toDelimited(normalizeSheet(chart.sheet), ','), { name: `${baseName()} data`, ext: 'csv', label: 'CSV' });
+  // a BOM makes Excel on Windows read € and ü correctly
+  if (chart) await deliver(`\uFEFF${toDelimited(normalizeSheet(chart.sheet), ',')}`, { name: `${baseName()} data`, ext: 'csv', label: 'CSV' });
 }
 
 export async function saveStyle() {
@@ -162,7 +163,10 @@ async function readTables(file) {
   if (/\.(xls|xlsm|xlsb)$/i.test(file.name)) throw new Error('Save the workbook as .xlsx first.');
   // Excel's "CSV" on Windows is Windows-1252, not UTF-8: fall back when the bytes are not valid UTF-8
   let text;
-  try { text = new TextDecoder('utf-8', { fatal: true }).decode(file.bytes); } catch { text = new TextDecoder('windows-1252').decode(file.bytes); }
+  const [b0, b1] = file.bytes;
+  if (b0 === 0xff && b1 === 0xfe) text = new TextDecoder('utf-16le').decode(file.bytes); // Excel's "Unicode Text"
+  else if (b0 === 0xfe && b1 === 0xff) text = new TextDecoder('utf-16be').decode(file.bytes);
+  else try { text = new TextDecoder('utf-8', { fatal: true }).decode(file.bytes); } catch { text = new TextDecoder('windows-1252').decode(file.bytes); }
   return [{ name: '', rows: parseDelimited(text) }];
 }
 

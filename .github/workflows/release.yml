@@ -26,7 +26,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - name: Chart tests
-        run: node --test tests/core.test.js tests/charts.test.js
+        run: node --test tests/*.test.js
       - name: Build the EXEs
         run: npx electron-builder --win --x64 --publish never
       - name: Install, launch and check
