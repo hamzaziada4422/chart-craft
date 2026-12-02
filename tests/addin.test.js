@@ -183,7 +183,7 @@ test('ribbon annotations apply to the right charts', () => {
   for (const { id } of ELEMENT_COMMANDS) assert.ok(elementFor(id, column).type);
 });
 
-test('installer: registers and removes exactly what it says (commands recorded, not run)', async () => {
+test('installer: registers and removes exactly what it says (commands recorded, not run)', { skip: !fs.existsSync('/usr/bin/openssl') && 'needs /usr/bin/openssl (macOS/Linux)' }, async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'cc-addin-'));
   try {
     const home = path.join(root, 'home');
