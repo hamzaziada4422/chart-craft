@@ -71,3 +71,24 @@ test('a stacked chart offers an anchor on each column total and each lower segme
   Object.assign(chart.options.annotations[0], moved);
   assert.match(cagrLabel(renderSlide(project, 0).anchors[chart.id], chart.options.annotations[0]), /%/);
 });
+
+test('a CAGR arrow rises with the data and stays clear of the columns it passes over', () => {
+  for (const type of ['stacked', 'clustered']) {
+    const project = createProject(type);
+    const chart = project.slides[0].charts[0];
+    chart.options.annotations = [{ id: 'g', type: 'cagr', from: 0, to: 4 }];
+    const scene = renderSlide(project, 0).scene;
+    const arrow = scene.items.find((i) => i.t === 'line' && i.arrowEnd && i.hit?.id === 'g');
+    assert.ok(arrow, type);
+    // data grows from the first to the last column, so the arrow climbs (y shrinks) and is not a flat bracket
+    assert.ok(arrow.y2 < arrow.y1 - 5, `${type}: slanted upwards`);
+    assert.ok(arrow.x2 > arrow.x1);
+    // no column's top reaches the line
+    const anchors = renderSlide(project, 0).anchors[chart.id];
+    for (const ci of anchors.order) {
+      const t = (anchors.center(ci) - arrow.x1) / (arrow.x2 - arrow.x1);
+      const lineY = arrow.y1 + (arrow.y2 - arrow.y1) * t;
+      assert.ok(lineY < anchors.cats[ci].topPx, `${type}: arrow above column ${ci}`);
+    }
+  }
+});
