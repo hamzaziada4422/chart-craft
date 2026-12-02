@@ -1,4 +1,5 @@
 import test from 'node:test';
+import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import https from 'node:https';
 import { mkdtemp, mkdir, utimes, writeFile } from 'node:fs/promises';
@@ -42,7 +43,7 @@ test('Excel bridge opens the workbook and reports each save once', async () => {
   assert.equal((await bridge.poll('c1')).changed, false);
 });
 
-test('the add-in server exposes the Excel bridge only to requests that carry the header', async () => {
+test('the add-in server exposes the Excel bridge only to requests that carry the header', { skip: !fs.existsSync('/usr/bin/openssl') && 'needs /usr/bin/openssl (macOS/Linux)' }, async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'cc-excel-'));
   const home = path.join(dir, 'home');
   await mkdir(path.join(home, 'Library/Containers/com.microsoft.Powerpoint'), { recursive: true });
