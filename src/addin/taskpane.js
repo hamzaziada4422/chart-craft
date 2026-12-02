@@ -17,7 +17,8 @@ let timer = null;
 let busy = 0;
 
 function getHost() {
-  if (!window.Office || !window.PowerPoint) throw new Error('Open this pane inside PowerPoint to draw on slides.');
+  if (!window.Office) throw new Error('Chart Craft could not load Office.js, which PowerPoint add-ins fetch from Microsoft’s servers. Check the internet connection, then close and reopen this pane.');
+  if (!window.PowerPoint) throw new Error('Open this pane inside PowerPoint to draw on slides.');
   host ||= createHost({ PowerPoint: window.PowerPoint, Office: window.Office });
   return host;
 }
@@ -52,6 +53,8 @@ async function working(message, job) {
   } finally {
     busy--;
     show();
+    // a selection change that arrived while we were busy is handled now
+    if (!busy && again && !following) { again = false; setTimeout(() => follow().catch(() => {}), 0); }
   }
 }
 
@@ -119,13 +122,15 @@ function point(part) {
 
 let following = false;
 let again = false;
+let chartSelected = false; // is a Chart Craft chart (or part of one) selected on the slide right now
 
 /** React to the selection on the slide. */
 async function follow() {
-  if (busy || following) { again = following; return; }
+  if (busy || following) { again = true; return; }
   following = true;
   try {
     const found = await getHost().selectedChart();
+    chartSelected = Boolean(found);
     const same = found && link && found.payload.chart.id === link.chartId && found.slideId === link.slideId;
     // leaving a chart is the moment to pick up what was changed on it (once, not on every later click)
     if (link && !same && !link.settled) {
@@ -158,6 +163,8 @@ export async function runCommand(id) {
   if (id.startsWith(INSERT_PREFIX)) {
     const chart = createChart(id.slice(INSERT_PREFIX.length));
     await insert(chart, state.project.style);
+    // show the datasheet straight away, so the numbers can be replaced
+    try { await window.Office?.addin?.showAsTaskpane?.(); } catch { /* the pane may already be open */ }
     return;
   }
   if (id === 'open_library') {
@@ -208,7 +215,8 @@ export async function runCommand(id) {
     return;
   }
   await follow().catch(() => {});
-  if (!link) throw new Error('Select a Chart Craft chart on the slide first.');
+  // never act on a chart that is no longer selected (it may be on another slide)
+  if (!link || !chartSelected) throw new Error('Select a Chart Craft chart on the slide first.');
   if (id === 'apply_slide_edits') {
     if (!await applyEdits(link, { keepSelection: false })) status('Nothing was changed on the slide');
     return;

@@ -66,6 +66,7 @@ jobs:
           retention-days: 7
   publish-windows:
     needs: windows
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -85,6 +86,7 @@ jobs:
           gh release upload "v$version" installers/* --clobber
   publish-mac:
     needs: mac
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write

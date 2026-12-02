@@ -39,7 +39,37 @@ async function serveAddin() {
   if (await addin().refresh()) win?.webContents.send('notice', 'The PowerPoint ribbon was updated. Quit and reopen PowerPoint.');
   addinServer = await startServer(SRC, credentials);
   keepRunning();
+  startWithSystem(true);
+  renewIfExpiring();
   return true;
+}
+
+/** The add-in only works while this app runs, so start it (hidden) when the user signs in. */
+function startWithSystem(enabled) {
+  if (process.platform !== 'win32' && process.platform !== 'darwin') return;
+  try {
+    app.setLoginItemSettings({ openAtLogin: enabled, openAsHidden: enabled, args: enabled ? ['--hidden'] : [] });
+  } catch { /* a managed computer may forbid login items; the add-in still works while the app is open */ }
+}
+
+async function renewIfExpiring() {
+  const days = await addin().daysLeft();
+  if (days == null || days > 30) return;
+  const choice = await message({
+    type: 'warning', buttons: ['Renew now', 'Later'], defaultId: 0, cancelId: 1,
+    message: days > 0 ? `The Chart Craft certificate expires in ${days} days` : 'The Chart Craft certificate has expired',
+    detail: 'Without a valid certificate the PowerPoint tab goes blank. Renewing takes a few seconds; Windows or macOS will ask you to confirm it again.',
+  });
+  if (choice.response !== 0) return;
+  try {
+    addinServer?.close();
+    addinServer = null;
+    await addin().renewCertificate();
+    await serveAddin();
+    await message({ type: 'info', message: 'The certificate was renewed', detail: 'Close PowerPoint and open it again.' });
+  } catch (error) {
+    dialog.showErrorBox('Could not renew the certificate', error.message);
+  }
 }
 
 /** On Windows the add-in needs the app to stay alive after its window closes. */
@@ -64,7 +94,7 @@ async function installAddin() {
       '• create a security certificate for “localhost” (this computer) and trust it, so PowerPoint can load the add-in over HTTPS',
       mac ? '• place the add-in file in PowerPoint’s add-in folder' : '• register the add-in in your Office settings in the registry',
       mac ? 'macOS will ask for your password or Touch ID.' : 'Windows will ask you to confirm the certificate.',
-      '', 'Nothing is sent over the internet by Chart Craft. You can undo all of it with PowerPoint → Remove Add-in.',
+      '', 'Nothing is sent over the internet by Chart Craft. You can undo all of it from Chart Craft’s PowerPoint menu → Remove Add-in.',
     ].join('\n'),
   });
   if (consent.response !== 0) return;
@@ -93,6 +123,7 @@ async function removeAddin() {
     addinServer = null;
     tray?.destroy();
     tray = null;
+    startWithSystem(false);
     await addin().remove();
     await message({ type: 'info', message: 'The add-in was removed.' });
   } catch (error) {
@@ -376,7 +407,15 @@ if (renderAt >= 0) {
   });
   app.on('second-instance', (_e, argv) => {
     const file = argFile(argv);
-    if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+    // from the tray the window may be closed: open a new one instead of doing nothing
+    if (!win) {
+      pendingOpen = file || pendingOpen;
+      createWindow();
+      return;
+    }
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
     if (file) openPath(file);
   });
   app.whenReady().then(async () => {
@@ -398,8 +437,10 @@ if (renderAt >= 0) {
       await smoke().catch((error) => { process.stderr.write(`${error.stack}\n`); app.exit(1); });
       return;
     }
-    await createWindow();
-    serveAddin().catch((error) => win?.webContents.send('notice', `PowerPoint add-in could not start: ${error.message}`));
+    const hidden = process.argv.includes('--hidden');
+    // started at sign-in: stay in the background if the add-in is being served
+    await createWindow({ show: !hidden });
+    serveAddin().then((served) => { if (hidden && !served) win?.show(); }).catch((error) => win?.webContents.send('notice', `PowerPoint add-in could not start: ${error.message}`));
     app.on('activate', () => { if (!win) createWindow(); });
   });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin' && !addinServer) app.quit(); });

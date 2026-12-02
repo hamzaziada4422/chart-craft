@@ -65,10 +65,21 @@ export function createHost({ PowerPoint, Office }) {
     await context.sync();
     const added = (await slideIds(context)).find((id) => !before.includes(id));
     if (!added) throw new Error('PowerPoint did not accept the redrawn slide. Nothing was changed.');
-    context.presentation.slides.getItem(slideId).delete();
-    await context.sync();
-    context.presentation.setSelectedSlides([viewing === slideId ? added : viewing]);
-    await context.sync();
+    try {
+      context.presentation.slides.getItem(slideId).delete();
+      await context.sync();
+    } catch (error) {
+      // the original cannot be removed (locked or final): take the copy back out so no duplicate is left
+      try {
+        context.presentation.slides.getItem(added).delete();
+        await context.sync();
+      } catch { /* nothing more to do */ }
+      throw new Error('PowerPoint would not replace this slide. The presentation may be read-only or marked as final. Nothing was changed.');
+    }
+    try {
+      context.presentation.setSelectedSlides([viewing === slideId ? added : viewing]);
+      await context.sync();
+    } catch { /* the swap itself succeeded; keeping the view is a convenience */ }
     let shapeId = null;
     try {
       const shapes = context.presentation.slides.getItem(added).shapes;
@@ -205,8 +216,24 @@ export function createHost({ PowerPoint, Office }) {
         const present = (await inspectSlide(bytes)).charts.filter((c) => c.payload.chart.id === chart.id);
         if (!present.length) throw new Error('That chart is no longer on the slide. Select it again.');
         const target = present.find((c) => c.shapeId === String(shapeId ?? '').split('#')[0]) || present[0];
-        if (readEdits(target.payload, target.shapes).changes.length) {
-          throw new Error('The chart was also changed on the slide. Press “Apply slide edits” first.');
+        // keep what was changed by hand on the slide, and lay the datasheet and option edits from the pane on top
+        const folded = readEdits(target.payload, target.shapes);
+        if (folded.changes.length) {
+          const before = target.payload.chart.options || {};
+          const options = { ...folded.chart.options };
+          for (const [key, value] of Object.entries(chart.options || {})) {
+            if (JSON.stringify(value) !== JSON.stringify(before[key])) options[key] = value;
+          }
+          // cell by cell: the pane wins where it changed a cell, the slide wins everywhere else
+          const old = target.payload.chart.sheet || [];
+          const sheet = folded.chart.sheet.map((row) => [...row]);
+          chart.sheet.forEach((row, r) => row.forEach((value, c) => {
+            if (value !== (old[r]?.[c] ?? '')) {
+              sheet[r] = sheet[r] || [];
+              sheet[r][c] = value;
+            }
+          }));
+          chart = { ...folded.chart, ...chart, options, sheet };
         }
         const result = await drawOnSlide(bytes, { chart, style, useTheme, shapeId: String(shapeId ?? '').split('#')[0] });
         const placed = await commit(context, at, result.bytes, result.shapeName);

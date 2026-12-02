@@ -112,7 +112,7 @@ app.whenReady().then(async () => {
   await fs.mkdir(out, { recursive: true });
   const win = new BrowserWindow({ width: 380, height: 900, useContentSize: true, show: false });
   const problems = [];
-  win.webContents.on('console-message', (e) => { if (e.level === 'error' && !/appsforoffice|office\.js/i.test(e.message)) problems.push(e.message); });
+  win.webContents.on('console-message', (e) => { if (e.level === 'error' && !/appsforoffice|oaspapps|office\.js/i.test(e.message)) problems.push(e.message); });
   await win.loadURL('app://bundle/src/addin/taskpane.html');
   try {
     const checks = await win.webContents.executeJavaScript(script);
