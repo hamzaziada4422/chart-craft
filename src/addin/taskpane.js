@@ -7,7 +7,9 @@ import { cellFor } from '../core/export/readback.js';
 import { readXlsx, sliceRange } from '../core/import/xlsx.js';
 import { normalizeSheet } from '../core/data.js';
 import { state, replaceProject, subscribe, currentChart, select, mutate } from '../renderer/state.js';
-import { createProject, createChart, uid } from '../core/project.js';
+import { createProject, createChart, uid, renderSlide } from '../core/project.js';
+import { anchorPoints, retarget } from '../core/targets.js';
+import { TOOLBAR_BUTTONS, anchorButtons } from './toolbar.js';
 import { $, status } from '../renderer/dom.js';
 import { setDropHandler, showLibrary } from '../renderer/library.js';
 import '../renderer/app.js';
@@ -17,6 +19,8 @@ let link = null; // {slideId, shapeId, chartId} of the chart being edited
 let applied = ''; // what the slide currently shows
 let timer = null;
 let busy = 0;
+let session = null; // {chartId, annoId, end}: an arrow whose ends are being moved
+let forceToolbar = false;
 let toolbarOn = null; // {slideId, shapeId} of the chart that has the on-slide buttons
 
 function getHost() {
@@ -135,11 +139,11 @@ let acting = false;
 async function follow() {
   await followSelection();
   if (!pressed || acting) return;
-  const action = pressed;
+  const ui = pressed;
   pressed = null;
   acting = true;
   try {
-    await runButton(action);
+    await runButton(ui);
   } catch (error) {
     report(error);
   } finally {
@@ -163,6 +167,7 @@ async function followSelection() {
     }
     if (same) link.settled = false;
     if (!found) {
+      session = null;
       if (toolbarOn) { const gone = toolbarOn; toolbarOn = null; await getHost().hideToolbar(gone.slideId).catch(() => {}); }
       return;
     }
@@ -178,27 +183,86 @@ async function followSelection() {
       if (!found.part && await applyEdits(link, { keepSelection: false })) return;
     }
     if (found.part) point(found.part);
-    if (!found.ui) {
-      toolbarOn = { slideId: found.slideId, shapeId: found.shapeId };
-      await getHost().showToolbar({ ...toolbarOn, chartId: found.payload.chart.id }).catch((e) => setNote(`toolbar: ${e.message}`));
-    }
+    // selecting an arrow (or adding one) starts moving its ends; selecting something else ends it
+    const hit = found.part?.h;
+    const arrow = hit?.kind === 'annotation' ? annotationById(hit.id) : null;
+    if (arrow && ['cagr', 'diff'].includes(arrow.type)) startSession(arrow);
+    else if (session && (found.payload.chart.id !== session.chartId || (found.part && !found.ui))) session = null;
+    if (!found.ui) await refreshToolbar(found);
   } finally {
     following = false;
     if (again) { again = false; setTimeout(() => follow().catch((e) => setNote(`selection error: ${e.message}`)), 0); }
   }
 }
 
-/** A button of the strip under a selected chart. */
-async function runButton(action) {
+const annotationById = (id) => currentChart()?.options?.annotations?.find((a) => a.id === id) || null;
+
+function startSession(arrow) {
+  if (!session || session.annoId !== arrow.id) session = { chartId: currentChart().id, annoId: arrow.id, end: 'head' };
+}
+
+const anchorsNow = () => anchorPoints(renderSlide(state.project, 0).anchors?.[currentChart().id]);
+
+/** The button strip, and while an arrow is being moved the anchor dots on the chart. */
+async function refreshToolbar(found) {
+  toolbarOn = { slideId: found.slideId, shapeId: found.shapeId };
+  const arrow = session && annotationById(session.annoId);
+  const moving = Boolean(arrow) && session.chartId === found.payload.chart.id;
+  const options = {
+    ...toolbarOn, chartId: found.payload.chart.id, force: forceToolbar,
+    buttons: moving ? anchorButtons({ end: session.end, diff: arrow.type === 'diff', mode: arrow.mode }) : TOOLBAR_BUTTONS,
+    anchors: moving ? anchorsNow() : [],
+  };
+  forceToolbar = false;
+  await getHost().showToolbar(options).catch((e) => setNote(`toolbar: ${e.message}`));
+}
+
+/** Change one annotation and redraw, after taking in what was edited by hand. */
+async function changeAnnotation(id, change) {
+  await applyEdits(link);
+  const chart = JSON.parse(JSON.stringify(currentChart()));
+  const target = chart.options.annotations.find((a) => a.id === id);
+  if (!target) throw new Error('That arrow is no longer on the chart.');
+  Object.assign(target, change);
+  const placed = await working('Updating the slide…', () => getHost().updateChart({ ...link, chart, style: state.project.style, useTheme: useTheme() }));
+  edit(placed.chart, state.project.style, placed);
+}
+
+/** A button of the strip under a selected chart, or an anchor dot. */
+async function runButton(ui) {
+  const action = ui.action;
   const where = toolbarOn || (link && { slideId: link.slideId, shapeId: link.shapeId });
-  if (action === 'data') {
+  if (session && (action === 'tail' || action === 'head')) {
+    session.end = action;
+    forceToolbar = true;
+    status(`Click an orange anchor to move the ${action === 'tail' ? 'start' : 'end'} of the arrow`);
+  } else if (session && (action === 'pct' || action === 'fig')) {
+    await changeAnnotation(session.annoId, { mode: action === 'fig' ? 'abs' : 'rel' });
+    status(action === 'fig' ? 'Showing the change as a figure' : 'Showing the change as a percent');
+  } else if (session && action === 'done') {
+    session = null;
+    forceToolbar = true;
+  } else if (session && action === 'anchor') {
+    const arrow = annotationById(session.annoId);
+    const spot = anchorsNow()[ui.index];
+    const change = arrow && spot && retarget(arrow, session.end, { cat: spot.cat, series: spot.series });
+    if (!change) status('The arrow is already anchored there');
+    else {
+      await changeAnnotation(session.annoId, change);
+      status(`Moved the ${session.end === 'tail' ? 'start' : 'end'}; the figures were recalculated`);
+    }
+  } else if (action === 'data') {
     await window.Office?.addin?.showAsTaskpane?.();
     status('Edit the numbers in the datasheet; the slide follows');
     document.querySelector('#grid input')?.focus();
   } else if (action === 'excel') {
     await openInExcel();
   } else {
+    const before = new Set((currentChart()?.options?.annotations || []).map((a) => a.id));
     await runCommand(action);
+    // a new CAGR or difference arrow can be moved straight away
+    const added = (currentChart()?.options?.annotations || []).find((a) => !before.has(a.id) && ['cagr', 'diff'].includes(a.type));
+    if (added) { startSession(added); status('Click an orange anchor to move the end; pick Start to move the other end'); }
   }
   // the chart was deselected by pressing the button: select it again, which brings the strip back
   if (link?.shapeId && !busy) await getHost().selectShape({ slideId: link.slideId, shapeId: link.shapeId ?? where?.shapeId }).catch(() => {});

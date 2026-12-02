@@ -67,3 +67,27 @@ export function retarget(annotation, end, target) {
   if (other?.value == null && other?.cat === value.cat && (other.series ?? null) === (value.series ?? null)) return null;
   return { [key]: value };
 }
+
+/**
+ * Every place an arrow end can be anchored: the top of each column, and the top of each
+ * segment of a stacked column or each point of a line. Positions are slide points.
+ */
+export function anchorPoints(anchors) {
+  if (!anchors) return [];
+  const out = [];
+  const add = (cat, series) => {
+    const level = anchors.level(cat, series);
+    if (level == null || !Number.isFinite(level)) return;
+    const [x, y] = anchors.point(anchors.center(cat), anchors.scaleFor(series)(level));
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (out.some((p) => p.cat === cat && Math.abs(p.x - x) < 3 && Math.abs(p.y - y) < 3)) return;
+    out.push({ cat, series, x, y });
+  };
+  for (const ci of anchors.order) {
+    const segments = anchors.model.cats[ci]?.segments || [];
+    add(ci, null);
+    if (anchors.family === 'line') anchors.model.lineSeries.forEach((s) => add(ci, s.index));
+    else if (segments.length > 1 && anchors.family !== 'area') segments.forEach((g) => add(ci, g.s.index));
+  }
+  return out;
+}

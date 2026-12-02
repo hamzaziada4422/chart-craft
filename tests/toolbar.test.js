@@ -29,3 +29,45 @@ test('the strip sits in the grey area below the slide, so it can never be shown 
   }
   assert.equal(toolbarLayout({ left: 100, top: 0, width: 10, height: 10 }, slide)[0].left, 100, 'lines up with the chart');
 });
+
+import { anchorPoints, retarget } from '../src/core/targets.js';
+import { renderSlide, createProject } from '../src/core/project.js';
+import { anchorName, anchorButtons } from '../src/addin/toolbar.js';
+import { differenceLabel, cagrLabel } from '../src/core/annotations.js';
+
+test('anchor dots and session buttons have parseable names', () => {
+  assert.deepEqual(parseUiName(anchorName(7, 'c9')), { action: 'anchor', index: 7, chartId: 'c9' });
+  assert.deepEqual(parseUiName(uiName('fig', 'c9')), { action: 'fig', chartId: 'c9' });
+  const labels = anchorButtons({ end: 'tail', diff: true, mode: 'abs' }).map((b) => b.label);
+  assert.deepEqual(labels, ['● Start', 'End', '%', '● Figure', 'Done']);
+  assert.equal(anchorButtons({ end: 'head', diff: false }).length, 3, 'a CAGR arrow has no percent/figure choice');
+});
+
+test('a stacked chart offers an anchor on each column total and each lower segment, and moving an end recalculates', () => {
+  const project = createProject('stacked');
+  const chart = project.slides[0].charts[0];
+  const first = renderSlide(project, 0).anchors[chart.id];
+  const points = anchorPoints(first);
+  const cats = first.order.length;
+  const series = first.model.cats[first.order[0]].segments.length;
+  assert.equal(points.length, cats * series, 'one total plus (series - 1) lower segments per column');
+  assert.ok(points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)));
+  assert.ok(points.some((p) => p.series === null) && points.some((p) => p.series !== null));
+
+  // a difference arrow moved onto the middle segment of another column changes its figures
+  chart.options.annotations = [{ id: 'd1', type: 'diff', from: { cat: 0 }, to: { cat: cats - 1 }, mode: 'abs' }];
+  const before = differenceLabel(renderSlide(project, 0).anchors[chart.id], chart.options.annotations[0]);
+  const spot = points.find((p) => p.cat === 2 && p.series !== null);
+  Object.assign(chart.options.annotations[0], retarget(chart.options.annotations[0], 'tail', { cat: spot.cat, series: spot.series }));
+  const after = differenceLabel(renderSlide(project, 0).anchors[chart.id], chart.options.annotations[0]);
+  assert.notEqual(before, after);
+  chart.options.annotations[0].mode = 'rel';
+  assert.match(differenceLabel(renderSlide(project, 0).anchors[chart.id], chart.options.annotations[0]), /%/);
+
+  // a CAGR arrow keeps running forward when its start is dropped after its end
+  chart.options.annotations = [{ id: 'g1', type: 'cagr', from: 0, to: 2 }];
+  const moved = retarget(chart.options.annotations[0], 'tail', { cat: 4, series: null });
+  assert.deepEqual(moved, { from: 2, to: 4 });
+  Object.assign(chart.options.annotations[0], moved);
+  assert.match(cagrLabel(renderSlide(project, 0).anchors[chart.id], chart.options.annotations[0]), /%/);
+});
