@@ -11,12 +11,12 @@ no think-cell code, icons or files are used.
 | Align / Distribute / Swap / Scale object groups on the ribbon | **Done** (Align, Distribute, Size, Swap, On slide) |
 | CAGR arrow: straight arrow rising with the data, oval label on it | **Done** (this branch) |
 | Level-difference arrow with anchors at both ends, shown as % or figure | **Done** (anchor dots, Start/End, % / Figure) |
-| Click a value label: floating panel with value type (Absolute/Percentage), the value field, x10^n scale, font, colour, rotation, "Convert to editable text" | Missing; labels are edited by retyping on the slide, Apply slide edits |
-| Click a segment: drag handles change its value; live tooltip "Series 3 21.8"; floating panel: segment order, category order, font, text colour, fill, outline, chart-type switcher row | Partly: chart-type row now in the pane (this branch); fill/outline/text colour via ribbon Format; no segment/category sort, no value drag handles, no tooltip |
+| Click a value label: floating panel with value type (Absolute/Percentage), the value field, x10^n scale, font, colour, rotation, "Convert to editable text" | **Done as a selection card in the pane**: Labels (Absolute/Percentage/Value (percent)), Value field, Show in (x10^0 to x10^9), Decimals, font size, text colour. No rotation, no "Convert to editable text". Observed: Percentage relabelled the chart; Value 29 to 45 updated the total |
+| Click a segment: drag handles change its value; live tooltip "Series 3 21.8"; floating panel: segment order, category order, font, text colour, fill, outline, chart-type switcher row | **Mostly done** in the pane: Segments / Categories order, series fill, hide labels, font, text colour, chart-type row. No outline in the card (ribbon Outline works), no drag handles, no tooltip (Office JS) |
 | Click a category label: edit in place, writes to the datasheet | Same as labels: retype, Apply slide edits |
 | Radial menu around a selected chart (Excel, delete, size, align, break axis, totals, legend, series connectors, ...) | Substitute: button strip below the slide (Data, Excel, CAGR, Diff, Avg, Text). Office JS has no way to draw a floating menu over the slide |
 | Datasheet icon at the chart's bottom-right | Substitute: Data/Excel on the strip |
-| New chart fills an empty content placeholder (orange highlight) and replaces it | Partly: empty placeholders under a chart are removed; the chart does not take the placeholder's exact rectangle |
+| New chart fills an empty content placeholder (orange highlight) and replaces it | **Done** (rectangle taken from the slide or its layout; observed). No highlight while hovering (Office JS) |
 | Axis break handles, segment value labels formats, series connectors, totals | Exist in the desktop editor's chart options; not reachable from slide handles |
 
 ## Hard limits of Office JS (cannot match)
@@ -24,6 +24,6 @@ No mouse hover/drag events on the slide, no floating menus or tooltips over the 
 does not auto-load developer add-ins. Anything above marked "Substitute" is the nearest thing possible.
 
 ## Next candidates (largest gaps first)
-1. Segment/category order and value-type (Absolute/Percentage) options on the pane's selection card.
-2. New chart takes an empty placeholder's exact rectangle.
-3. Data Links / Slide Workbook equivalents.
+1. Data Links / Slide Workbook equivalents.
+2. Label rotation and "convert to editable text" in the selection card.
+3. Image elements on the ribbon.

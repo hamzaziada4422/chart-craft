@@ -11,7 +11,7 @@ think-cell, and is not affiliated with or endorsed by think-cell.
 You need Microsoft 365 PowerPoint for the add-in. The app also works on its own.
 
 **Windows**
-1. From **Releases**, download `Chart-Craft-1.2.0-win-x64-setup.exe` and run it.
+1. From **Releases**, download `Chart-Craft-1.3.0-win-x64-setup.exe` and run it.
    If Windows warns you: **More info → Run anyway**.
 2. Open Chart Craft and press **Add to PowerPoint**. Choose **Set up**, then **Yes** on
    the Windows security warning about the `localhost` certificate.
@@ -44,6 +44,13 @@ accounts may block add-ins that did not come from the store.
 - **Annotations that recalculate**: CAGR arrows, difference arrows, value and average
   lines, series connectors, 100% indicator, axis breaks, error bars, trend lines,
   text boxes, arrows, Harvey balls, checkboxes, pictures.
+- **Edit on the slide (PowerPoint tab)**: select a chart and a button strip appears below the
+  slide (Data, Excel, CAGR, Diff, Avg, Text). Select a CAGR or difference arrow to get
+  anchor dots on every column and segment: pick Start or End, click a dot, and the figure
+  recalculates (difference arrows switch between % and a figure). The pane shows a card for
+  the selected label or segment (value, labels as absolute or percentage, scale, decimals,
+  segment and category order, fill, font) and a chart-type row. **Edit in Excel** opens the
+  numbers in your spreadsheet app and takes them back when you save.
 - **Datasheet**: paste from Excel, import `.xlsx`/`.csv`, keep a chart linked to a file.
 - **PowerPoint**: native editable shapes, one group per chart. Chart data travels with
   the chart.
@@ -57,10 +64,10 @@ Download from the repository's **Releases** page (or build locally into `dist/`)
 
 | Platform | File |
 | --- | --- |
-| Mac with Apple silicon | `Chart-Craft-1.2.0-mac-arm64.dmg` |
-| Intel Mac | `Chart-Craft-1.2.0-mac-x64.dmg` |
-| Windows installer | `Chart-Craft-1.2.0-win-x64-setup.exe` |
-| Windows, no install | `Chart-Craft-1.2.0-win-x64-portable.exe` |
+| Mac with Apple silicon | `Chart-Craft-1.3.0-mac-arm64.dmg` |
+| Intel Mac | `Chart-Craft-1.3.0-mac-x64.dmg` |
+| Windows installer | `Chart-Craft-1.3.0-win-x64-setup.exe` |
+| Windows, no install | `Chart-Craft-1.3.0-win-x64-portable.exe` |
 
 The builds are **not signed with a paid developer certificate**.
 
