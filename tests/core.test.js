@@ -101,3 +101,12 @@ test('tolerant number parsing and Excel-style rounding', () => {
   assert.equal(formatNumber(1.5), '1.5');
   assert.equal(formatNumber(100), '100');
 });
+
+test('number parsing: bracketed negatives with units, European thousands, leading-zero decimal comma', () => {
+  assert.equal(parseNumber('€(0.8)m'), -800000);
+  assert.equal(parseNumber('(1,200)k'), -1200000);
+  assert.equal(parseNumber('1.000.000'), 1000000);
+  assert.equal(parseNumber('0,125'), 0.125);
+  assert.equal(parseNumber('1,234'), 1234);
+  assert.equal(parseNumber('12,5'), 12.5);
+});

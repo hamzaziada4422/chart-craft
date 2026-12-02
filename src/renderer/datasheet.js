@@ -134,9 +134,15 @@ function paste(text, r, c) {
   const clean = text.replace(/\r?\n$/, '');
   // one line without a tab is one value ("1,234", "Smith, John"): let it be typed into the cell
   if (!clean.includes('\t') && !/[\r\n]/.test(clean)) return false;
-  const lines = clean.split(/\r?\n/);
-  const consistent = (d) => new Set(lines.map((l) => l.split(d).length)).size === 1 && lines[0].split(d).length > 1;
-  const delimiter = clean.includes('\t') ? '\t' : [',', ';'].find(consistent) || '\t';
+  // Excel copies tabs. A comma or semicolon only counts as a delimiter for a real CSV table:
+  // at least three columns, quotes respected, and not a column of numbers like 1,234
+  const sniff = (d) => {
+    const rows = parseDelimited(clean, d);
+    const width = rows[0]?.length || 0;
+    if (rows.length < 2 || width < 3 || rows.some((r) => r.length !== width)) return false;
+    return !rows.every((r) => r.slice(1).every((v) => /^\d{3}$/.test(v)));
+  };
+  const delimiter = clean.includes('\t') ? '\t' : [',', ';'].find(sniff) || '\t';
   const grid = parseDelimited(clean, delimiter);
   if (grid.length === 1 && grid[0].length === 1) return false;
   setCells(grid.flatMap((row, i) => row.map((v, j) => [r + i, c + j, v])));
@@ -190,6 +196,9 @@ function seriesIndexAt(chart, row) {
   const data = categoryData(chart.sheet, { widthRow: chart.type === 'mekkoUnit' });
   const exact = data.series.find((s) => s.row === row);
   if (exact) return exact.index;
+  // the Width and 100%= rows are not series: nothing moves when they change
+  const label = String(chart.sheet?.[row]?.[0] ?? '');
+  if (label && (/^width$/i.test(label) || /^100%\s*=/.test(label))) return null;
   return data.series.find((s) => s.row > row)?.index ?? data.series.length;
 }
 
@@ -198,9 +207,11 @@ function seriesIndexAt(chart, row) {
  * column is inserted (delta +1) or removed (delta -1) at `index`.
  */
 export function remapReferences(chart, axis, index, delta) {
+  if (index == null) return;
   const o = chart.options;
   if (['scatter', 'bubble', 'gantt', 'sunburst'].includes(chart.type)) {
-    if (axis === 'series') { delete o.pointOpts; delete o.labelOffsets; }
+    // only removing a row invalidates point overrides; adding one leaves the others in place
+    if (axis === 'series' && delta < 0) { delete o.pointOpts; delete o.labelOffsets; }
     return;
   }
   // new position of an index, or null when its row/column was removed

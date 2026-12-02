@@ -44,9 +44,11 @@ export function parseNumber(raw) {
     } else if (/\dx$/i.test(s)) s = s.slice(0, -1);
   }
   // "1,234.5" and "1.234,5" -> thousands separators; "12,5" -> decimal comma
-  if (/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
+  if (/^[+-]?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
+  else if (/^[+-]?[1-9]\d{0,2}(\.\d{3}){2,}$/.test(s)) s = s.replace(/\./g, ''); // 1.000.000
   else if (/^[+-]?\d{1,3}(\.\d{3})+,\d+$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
-  else if (/^[+-]?\d+,\d+$/.test(s)) s = s.replace(',', '.');
+  else if (/^[+-]?0,\d+$/.test(s) || /^[+-]?\d+,\d+$/.test(s) && !/^[+-]?\d{1,3},\d{3}$/.test(s)) s = s.replace(',', '.');
+  else if (/^[+-]?\d{1,3},\d{3}$/.test(s)) s = s.replace(',', '');
   if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)) return null;
   const n = Number(s) * scale;
   if (!Number.isFinite(n)) return null;

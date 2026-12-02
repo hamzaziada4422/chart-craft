@@ -295,7 +295,8 @@ export function layoutCartesian(ctx) {
   const percentAxis = percent;
   const ticks = niceTicks(min, max, horizontal ? 6 : 5).filter((t) => t >= min - 1e-9 && t <= max + 1e-9);
   const tickFmt = tickFormatter(options, ticks);
-  const axisFormat = (v) => (percentAxis ? formatPercent(v, 0) : tickFmt(v));
+  const dataIsPercent = model.data.series.length > 0 && model.data.series.every((s) => s.percent);
+  const axisFormat = (v) => (percentAxis ? formatPercent(v, 0) : dataIsPercent ? formatPercent(v, ticks.some((t) => Math.abs(t * 100 - Math.round(t * 100)) > 1e-6) ? 1 : 0) : tickFmt(v));
   const axisW = showAxis ? Math.max(...ticks.map((t) => textWidth(axisFormat(t), size))) + 10 : 0;
 
   const secondaryLines = lines.filter((l) => l.axis === 2);

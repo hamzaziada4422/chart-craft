@@ -12,6 +12,16 @@ export function parseDate(raw) {
   let m;
   if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return utc(+m[1], +m[2], +m[3]);
   if ((m = s.match(/^(\d{4})-(\d{1,2})$/))) return utc(+m[1], +m[2], 1);
+  if ((m = s.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/))) return utc(+m[1], +m[2], +m[3]);
+  const monthNames = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  if ((m = s.match(/^([A-Za-z]{3,9})\.? (\d{1,2})(?:st|nd|rd|th)?,? (\d{4})$/))) { // March 4, 2026
+    const mo = monthNames.indexOf(m[1].slice(0, 3).toLowerCase());
+    if (mo >= 0) return utc(+m[3], mo + 1, +m[2]);
+  }
+  if ((m = s.match(/^(\d{1,2}) ([A-Za-z]{3,9})\.?,? (\d{4})$/))) { // 4 March 2026
+    const mo = monthNames.indexOf(m[2].slice(0, 3).toLowerCase());
+    if (mo >= 0) return utc(+m[3], mo + 1, +m[1]);
+  }
   if ((m = s.match(/^(\d{1,2})[./](\d{1,2})[./](\d{2,4})$/))) {
     let [, a, b, y] = m.map(Number);
     if (y < 100) y += 2000;

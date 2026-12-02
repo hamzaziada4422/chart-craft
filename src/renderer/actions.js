@@ -45,7 +45,7 @@ export function changeType(typeId) {
     }
     chart.type = to;
     chart.orientation = info.orientation || (['stacked', 'clustered', 'percent'].includes(to) ? 'v' : chart.orientation);
-    if (!CATEGORY_TYPES.includes(to)) chart.orientation = 'v';
+    if (!CATEGORY_TYPES.includes(to) || ['area', 'area100', 'line', 'waterfall', 'combo'].includes(to)) chart.orientation = info.orientation || 'v';
   });
   state.selection = [];
 }
