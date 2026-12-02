@@ -6,7 +6,7 @@ import { arrange, switchDecimals } from './arrange.js';
 import { formatShape, TEXT_ACTIONS, ORDER } from './format.js';
 import { exportPptx } from '../core/export/pptx.js';
 import { readEdits, parseShapeName } from '../core/export/readback.js';
-import { isUiName, parseUiName, toolbarLayout, uiName, anchorName, ANCHOR_SIZE, TOOLBAR_BUTTONS } from './toolbar.js';
+import { isUiName, parseUiName, toolbarLayout, ringLayout, uiName, anchorName, ANCHOR_SIZE, RING_BUTTONS } from './toolbar.js';
 
 export const toBase64 = (bytes) => {
   let binary = '';
@@ -212,7 +212,7 @@ export function createHost({ PowerPoint, Office }) {
      * Show the button strip below the slide, and optionally anchor dots on the chart.
      * `shapeId` is the chart's group; `force` rebuilds even if the same shapes are there.
      */
-    showToolbar({ slideId, shapeId, chartId, buttons = TOOLBAR_BUTTONS, anchors = [], force = false }) {
+    showToolbar({ slideId, shapeId, chartId, buttons = RING_BUTTONS, ring = false, anchors = [], force = false }) {
       need();
       return serial(async (context) => {
         const slide = context.presentation.slides.getItem(slideId);
@@ -226,18 +226,21 @@ export function createHost({ PowerPoint, Office }) {
         if (!force && mine.length && mine.map((s) => s.name).sort().join('|') === wanted) return true;
         mine.forEach((s) => s.delete());
         slideSize ||= await inspectSlide(await exportSlide(context, slideId, { keepUi: true }));
-        const placed = toolbarLayout({ left: group.left, top: group.top, width: group.width, height: group.height }, slideSize, buttons);
+        const box = { left: group.left, top: group.top, width: group.width, height: group.height };
+        const placed = ring ? ringLayout(box, slideSize, buttons) : toolbarLayout(box, slideSize, buttons);
         for (const b of placed) {
-          const shape = slide.shapes.addGeometricShape(PowerPoint.GeometricShapeType.roundRectangle, { left: b.left, top: b.top, width: b.width, height: b.height });
+          // round, light buttons with a coloured glyph around a clicked chart; dark pills for the arrow strip
+          const shape = slide.shapes.addGeometricShape(ring ? PowerPoint.GeometricShapeType.ellipse : PowerPoint.GeometricShapeType.roundRectangle, { left: b.left, top: b.top, width: b.width, height: b.height });
           shape.name = uiName(b.action, chartId);
-          shape.fill.setSolidColor('#17233F');
-          shape.lineFormat.visible = false;
+          shape.fill.setSolidColor(ring ? '#EEF0F4' : '#17233F');
+          if (ring) { shape.lineFormat.color = '#C9CED8'; shape.lineFormat.weight = 0.75; } else shape.lineFormat.visible = false;
           const frame = shape.textFrame;
           frame.wordWrap = false;
-          frame.leftMargin = 1; frame.rightMargin = 1; frame.topMargin = 0; frame.bottomMargin = 0;
-          frame.textRange.text = b.label;
-          frame.textRange.font.size = 9;
-          frame.textRange.font.color = '#FFFFFF';
+          frame.leftMargin = 0; frame.rightMargin = 0; frame.topMargin = 0; frame.bottomMargin = 0;
+          frame.textRange.text = ring ? b.glyph : b.label;
+          frame.textRange.font.size = ring ? 12 : 9;
+          frame.textRange.font.bold = ring;
+          frame.textRange.font.color = ring ? b.color : '#FFFFFF';
           frame.textRange.paragraphFormat.horizontalAlignment = 'Center';
         }
         // anchor dots sit on the chart, so they are visible while arrows are being moved
@@ -250,6 +253,28 @@ export function createHost({ PowerPoint, Office }) {
         });
         await context.sync();
         return true;
+      });
+    },
+
+    /** Geometry of the first selected shape, to notice when it was dragged or resized. */
+    selectionBox() {
+      need();
+      return serial(async (context) => {
+        const shapes = context.presentation.getSelectedShapes();
+        shapes.load('items/name,items/left,items/top,items/width,items/height');
+        await context.sync();
+        const s = shapes.items[0];
+        return s ? { name: s.name, box: [s.left, s.top, s.width, s.height] } : null;
+      });
+    },
+
+    deleteShape({ slideId, shapeId }) {
+      need();
+      return serial(async (context) => {
+        const slide = context.presentation.slides.getItem(slideId);
+        await dropToolbar(context, slideId);
+        slide.shapes.getItem(String(shapeId).split('#')[0]).delete();
+        await context.sync();
       });
     },
 

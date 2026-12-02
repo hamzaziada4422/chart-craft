@@ -230,6 +230,19 @@ export function readEdits(payload, shapes) {
       else if (hit.kind === 'annotation') { const a = annotation(hit.id); if (a) { a.color = color; changes.push('Colour changed'); } }
     }
 
+    // ---- a column segment resized on the slide: its value follows (think-cell's drag handle) ----
+    if (part.t === 'rect' && hit.kind === 'segment' && now.box && part.b && ['stacked', 'clustered'].includes(chart.type)) {
+      const k = chart.orientation === 'h' ? 2 : 3;
+      if (part.b[k] > 0 && Math.abs(now.box[k] - part.b[k]) > 1.5) {
+        const cell = cellFor(chart, hit);
+        const stored = cell ? parseNumber(chart.sheet[cell[0]][cell[1]]) : null;
+        if (stored) {
+          chart.sheet[cell[0]][cell[1]] = String(Number((stored * now.box[k] / part.b[k]).toPrecision(4)));
+          changes.push('Value changed by resizing');
+        }
+      }
+    }
+
     // ---- moved labels and notes ----
     if (part.t === 'text' && part.l && now.box && part.b) {
       // compare centres: retyping text changes a box's width but not its place

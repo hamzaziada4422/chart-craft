@@ -13,6 +13,33 @@ export const TOOLBAR_BUTTONS = [
   { action: 'add_text', label: 'Text', width: 34, tip: 'Add a text box' },
 ];
 
+/** The round buttons around a clicked chart (think-cell's menu), as glyphs: one per action. */
+export const RING_BUTTONS = [
+  { action: 'excel', glyph: 'X', color: '#1D7A3F', tip: 'Edit in Excel' },
+  { action: 'data', glyph: '≡', color: '#17233F', tip: 'Edit the numbers' },
+  { action: 'annotate_cagr', glyph: '↗', color: '#C8102E', tip: 'CAGR arrow' },
+  { action: 'annotate_diff', glyph: 'Δ', color: '#C8102E', tip: 'Difference arrow' },
+  { action: 'annotate_mean', glyph: '–', color: '#C8102E', tip: 'Average line' },
+  { action: 'add_text', glyph: 'T', color: '#C8102E', tip: 'Text box' },
+  { action: 'delete', glyph: '✕', color: '#C8102E', tip: 'Delete the chart' },
+];
+
+export const RING_SIZE = 22;
+export const RING_GAP = 4;
+
+/** A row of round buttons just above the chart's top-left corner (below it when there is no room). */
+export function ringLayout(box, slide, buttons = RING_BUTTONS) {
+  const total = buttons.length * RING_SIZE + (buttons.length - 1) * RING_GAP;
+  let top = box.top - RING_SIZE - 4;
+  if (top < 0) top = Math.min(box.top + box.height + 4, slide.height - RING_SIZE);
+  let left = Math.max(2, Math.min(box.left, slide.width - total - 2));
+  return buttons.map((b) => {
+    const placed = { ...b, left, top, width: RING_SIZE, height: RING_SIZE };
+    left += RING_SIZE + RING_GAP;
+    return placed;
+  });
+}
+
 export const BUTTON_HEIGHT = 18;
 export const BUTTON_GAP = 3;
 
@@ -27,7 +54,7 @@ export const anchorButtons = ({ end, diff, mode }) => [
   { action: 'done', label: 'Done', width: 34 },
 ];
 
-const EXTRA_ACTIONS = ['tail', 'head', 'pct', 'fig', 'done'];
+const EXTRA_ACTIONS = ['tail', 'head', 'pct', 'fig', 'done', 'delete'];
 
 export const uiName = (action, chartId) => `${UI_PREFIX}·${action}·${chartId}`;
 export const anchorName = (index, chartId) => `${UI_PREFIX}·anchor:${index}·${chartId}`;

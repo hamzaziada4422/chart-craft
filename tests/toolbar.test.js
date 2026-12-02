@@ -131,3 +131,40 @@ test('the selection card offers think-cell\'s label and segment choices for the 
   assert.equal(cardModel(createProject('pie').slides[0].charts[0], [], style).categoryOrder, null);
   assert.equal(cardModel(null, [], style), null);
 });
+
+import { readEdits, shapeFacts } from '../src/core/export/readback.js';
+import { ringLayout, RING_BUTTONS, RING_SIZE } from '../src/addin/toolbar.js';
+
+test('round buttons sit above the chart, below it when there is no room, and inside the slide', () => {
+  const above = ringLayout({ left: 100, top: 200, width: 400, height: 250 }, slide);
+  assert.equal(above.length, RING_BUTTONS.length);
+  assert.ok(above.every((b) => b.top === 200 - RING_SIZE - 4 && b.width === RING_SIZE));
+  const low = ringLayout({ left: 100, top: 5, width: 400, height: 250 }, slide);
+  assert.ok(low[0].top > 250);
+  const edge = ringLayout({ left: 950, top: 100, width: 10, height: 10 }, slide);
+  assert.ok(edge.at(-1).left + RING_SIZE <= slide.width);
+});
+
+test('resizing a column segment on the slide changes its datasheet value in proportion', async () => {
+  const { drawOnSlide, inspectSlide } = await import('../src/core/export/inject.js');
+  const { exportPptx } = await import('../src/core/export/pptx.js');
+  const base = createProject('stacked');
+  base.slides[0].charts = [];
+  const bytes = (await exportPptx(base, { embed: false })).bytes;
+  const chart = createProject('stacked').slides[0].charts[0];
+  const drawn = await drawOnSlide(bytes, { chart, style: {}, insert: true });
+  const found = (await inspectSlide(drawn.bytes)).charts[0];
+  const part = found.payload.parts.find((p) => p.t === 'rect' && p.h?.kind === 'segment' && p.h.s === 0 && p.h.c === 0);
+  assert.ok(part, 'a segment rectangle is recorded');
+  // the same shapes, with that rectangle made 1.5 times as tall
+  const shapes = new Map(found.shapes);
+  const now = { ...shapes.get(part.i), box: [...shapes.get(part.i).box] };
+  now.box[3] *= 1.5;
+  shapes.set(part.i, now);
+  const { chart: after, changes } = readEdits(found.payload, shapes);
+  assert.ok(changes.includes('Value changed by resizing'), changes.join());
+  assert.equal(Number(after.sheet[1][1]), Number((42 * 1.5).toPrecision(4)));
+  // a horizontal bar resizes along its width instead
+  const unchanged = readEdits(found.payload, found.shapes);
+  assert.deepEqual(unchanged.changes, []);
+});

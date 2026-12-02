@@ -3,7 +3,7 @@
 
 import { createHost, fromBase64 } from './ppt.js';
 import { allCommands, elementFor, INSERT_PREFIX } from './commands.js';
-import { cellFor } from '../core/export/readback.js';
+import { cellFor, parseShapeName } from '../core/export/readback.js';
 import { readXlsx, sliceRange } from '../core/import/xlsx.js';
 import { normalizeSheet } from '../core/data.js';
 import { renderCard } from './card.js';
@@ -11,7 +11,7 @@ import { changeType } from '../renderer/actions.js';
 import { state, replaceProject, subscribe, currentChart, select, mutate } from '../renderer/state.js';
 import { createProject, createChart, uid, renderSlide } from '../core/project.js';
 import { anchorPoints, retarget } from '../core/targets.js';
-import { TOOLBAR_BUTTONS, anchorButtons } from './toolbar.js';
+import { anchorButtons } from './toolbar.js';
 import { $, status } from '../renderer/dom.js';
 import { setDropHandler, showLibrary } from '../renderer/library.js';
 import '../renderer/app.js';
@@ -23,6 +23,7 @@ let timer = null;
 let busy = 0;
 let session = null; // {chartId, annoId, end}: an arrow whose ends are being moved
 let forceToolbar = false;
+let partWatch = null;
 let toolbarOn = null; // {slideId, shapeId} of the chart that has the on-slide buttons
 
 function getHost() {
@@ -137,6 +138,30 @@ let again = false;
 let pressed = null; // the on-slide button that was just pressed
 let acting = false;
 
+/**
+ * PowerPoint reports no mouse events, so a part that is selected is checked every moment for having
+ * been dragged or resized (arrow ends, labels, column segments). A change is folded into the chart
+ * as soon as the mouse is released, without pressing anything.
+ */
+function watchPart(found) {
+  clearInterval(partWatch);
+  partWatch = null;
+  if (!found?.part?.b || found.ui) return;
+  const target = { chartId: found.payload.chart.id, index: found.part.i, b: found.part.b };
+  partWatch = setInterval(async () => {
+    if (busy || following || acting || link?.chartId !== target.chartId) return;
+    try {
+      const now = await getHost().selectionBox();
+      const mark = now && parseShapeName(now.name);
+      if (!mark || mark.index !== target.index) return;
+      if (!now.box.some((v, k) => Math.abs(v - target.b[k]) > 2)) return;
+      clearInterval(partWatch);
+      partWatch = null;
+      await applyEdits(link).catch(report);
+    } catch { /* PowerPoint was busy; look again next time */ }
+  }, 900);
+}
+
 /** React to the selection on the slide, then to any on-slide button that was pressed. */
 async function follow() {
   await followSelection();
@@ -170,6 +195,7 @@ async function followSelection() {
     if (same) link.settled = false;
     if (!found) {
       session = null;
+      watchPart(null);
       if (toolbarOn) { const gone = toolbarOn; toolbarOn = null; await getHost().hideToolbar(gone.slideId).catch(() => {}); }
       return;
     }
@@ -185,6 +211,7 @@ async function followSelection() {
       if (!found.part && await applyEdits(link, { keepSelection: false })) return;
     }
     if (found.part) point(found.part);
+    watchPart(found);
     // selecting an arrow (or adding one) starts moving its ends; selecting something else ends it
     const hit = found.part?.h;
     const arrow = hit?.kind === 'annotation' ? annotationById(hit.id) : null;
@@ -212,7 +239,8 @@ async function refreshToolbar(found) {
   const moving = Boolean(arrow) && session.chartId === found.payload.chart.id;
   const options = {
     ...toolbarOn, chartId: found.payload.chart.id, force: forceToolbar,
-    buttons: moving ? anchorButtons({ end: session.end, diff: arrow.type === 'diff', mode: arrow.mode }) : TOOLBAR_BUTTONS,
+    ring: !moving,
+    ...(moving ? { buttons: anchorButtons({ end: session.end, diff: arrow.type === 'diff', mode: arrow.mode }) } : {}),
     anchors: moving ? anchorsNow() : [],
   };
   forceToolbar = false;
@@ -253,6 +281,14 @@ async function runButton(ui) {
       await changeAnnotation(session.annoId, change);
       status(`Moved the ${session.end === 'tail' ? 'start' : 'end'}; the figures were recalculated`);
     }
+  } else if (action === 'delete') {
+    const target = { slideId: link.slideId, shapeId: link.shapeId };
+    await getHost().deleteShape(target);
+    link = null;
+    toolbarOn = null;
+    status('Chart deleted');
+    show();
+    return;
   } else if (action === 'data') {
     await window.Office?.addin?.showAsTaskpane?.();
     status('Edit the numbers in the datasheet; the slide follows');
@@ -437,6 +473,13 @@ window.Office?.onReady((info) => {
     follow().catch((e) => setNote(`selection error: ${e.message}`));
   }, (result) => {
     if (result.status !== window.Office.AsyncResultStatus.Succeeded) setNote(`could not listen for selection: ${result.error?.message}`);
+  });
+  // starting a slide show or reading view: take the on-slide buttons away so they cannot show
+  window.Office.context?.document?.addHandlerAsync(window.Office.EventType.ActiveViewChanged, () => {
+    const gone = toolbarOn;
+    toolbarOn = null;
+    session = null;
+    if (gone) getHost().hideToolbar(gone.slideId).catch(() => {});
   });
   follow().catch(() => {});
 });
