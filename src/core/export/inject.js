@@ -374,3 +374,49 @@ export function sideBySide(area, gap = 12) {
   const w = (area.w - gap) / 2;
   return [{ ...area, w }, { ...area, x: area.x + w + gap, w }];
 }
+
+const xfrmOf = (shape) => {
+  const o = shape.match(/<a:off\s+x="(-?\d+)"\s+y="(-?\d+)"/);
+  const e = shape.match(/<a:ext\s+cx="(\d+)"\s+cy="(\d+)"/);
+  return o && e ? { x: o[1] / EMU, y: o[2] / EMU, w: e[1] / EMU, h: e[2] / EMU } : null;
+};
+
+/** The placeholder in a layout or master that a slide placeholder inherits its position from. */
+function inheritedFrame(xml, ph) {
+  const idx = ph.match(/\bidx="(\d+)"/)?.[1];
+  const type = ph.match(/\btype="([^"]+)"/)?.[1];
+  for (const child of treeChildren(xml).children) {
+    if (child.name !== 'p:sp') continue;
+    const shape = xml.slice(child.start, child.end);
+    const mine = shape.match(/<p:ph\b([^>]*)\/?>/)?.[1];
+    if (mine == null) continue;
+    const sameIdx = idx != null && mine.match(/\bidx="(\d+)"/)?.[1] === idx;
+    const sameType = idx == null && type && mine.match(/\btype="([^"]+)"/)?.[1] === type;
+    if ((sameIdx || sameType) && xfrmOf(shape)) return xfrmOf(shape);
+  }
+  return null;
+}
+
+/**
+ * Where an empty content placeholder ("Click to add text") sits on the slide, so a new chart can take
+ * its place exactly like think-cell does. The largest one wins; null if the slide has none.
+ */
+export async function placeholderFrame(bytes) {
+  const files = await unpack(bytes);
+  const info = describe(files);
+  const xml = text(files, info.slide);
+  const layout = [...relationships(files, info.slide).values()].find((r) => r.type === 'slideLayout')?.target;
+  const master = layout && [...relationships(files, layout).values()].find((r) => r.type === 'slideMaster')?.target;
+  let best = null;
+  for (const child of treeChildren(xml).children) {
+    if (child.name !== 'p:sp') continue;
+    const shape = xml.slice(child.start, child.end);
+    const ph = shape.match(/<p:ph\b([^>]*)\/?>/)?.[1];
+    if (ph == null || /<a:t>[^<]*\S/.test(shape)) continue;
+    const type = ph.match(/\btype="([^"]+)"/)?.[1];
+    if (type && !CONTENT_PLACEHOLDER.test(type)) continue;
+    const frame = xfrmOf(shape) || (layout && inheritedFrame(text(files, layout), ph)) || (master && inheritedFrame(text(files, master), ph));
+    if (frame && frame.w >= 120 && frame.h >= 80 && (!best || frame.w * frame.h > best.w * best.h)) best = frame;
+  }
+  return best;
+}

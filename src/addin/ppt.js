@@ -1,7 +1,7 @@
 // Everything that talks to PowerPoint. The Office globals are passed in, so the
 // logic can be exercised without PowerPoint.
 
-import { drawOnSlide, inspectSlide, addElement, defaultSlideFrame, freeFrame, coversArea, sideBySide, TAG } from '../core/export/inject.js';
+import { drawOnSlide, inspectSlide, addElement, defaultSlideFrame, freeFrame, coversArea, sideBySide, placeholderFrame, TAG } from '../core/export/inject.js';
 import { arrange, switchDecimals } from './arrange.js';
 import { formatShape, TEXT_ACTIONS, ORDER } from './format.js';
 import { exportPptx } from '../core/export/pptx.js';
@@ -145,7 +145,9 @@ export function createHost({ PowerPoint, Office }) {
         let bytes = await exportSlide(context, slideId);
         const { width, height, charts: present } = await inspectSlide(bytes);
         // new charts go beside the ones already there instead of on top of them
-        let area = target || freeFrame(defaultSlideFrame(width, height), present.map((c) => c.box));
+        // an empty content placeholder is where the chart belongs, as with think-cell
+        const holder = target || present.length ? null : await placeholderFrame(bytes);
+        let area = target || holder || freeFrame(defaultSlideFrame(width, height), present.map((c) => c.box));
         // a chart that fills the slide moves to the left half and the new one takes the right half
         const only = present[0];
         if (!target && items.length === 1 && present.length === 1 && coversArea(only.box, defaultSlideFrame(width, height))) {

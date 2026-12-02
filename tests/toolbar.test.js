@@ -105,3 +105,29 @@ test('the Charts gallery lists think-cell\'s sixteen charts in its order and nam
   assert.equal(new Set(all).size, all.length, 'no chart appears twice');
   assert.ok(all.includes('insert_stackedBar') && all.includes('insert_football'));
 });
+
+import { cardModel } from '../src/addin/card.js';
+import { resolveStyle } from '../src/core/theme.js';
+
+test('the selection card offers think-cell\'s label and segment choices for the selected item', () => {
+  const project = createProject('stacked');
+  const chart = project.slides[0].charts[0];
+  const style = resolveStyle(project.style);
+  const whole = cardModel(chart, [], style);
+  assert.equal(whole.value, null);
+  assert.deepEqual(whole.segmentOrder.choices.map((c) => c[0]), ['sheet', 'reverse', 'desc', 'asc']);
+  assert.equal(whole.labelContent.value, 'value');
+  assert.equal(whole.series, null);
+
+  // a segment: series 1 (Software), category 2023 -> its datasheet cell and its colour
+  const part = cardModel(chart, [{ kind: 'value', s: 1, c: 2 }], style);
+  assert.match(part.title, /Software/);
+  assert.deepEqual([part.value.row, part.value.col, part.value.text], [2, 3, '38']);
+  assert.equal(part.series.name, 'Software');
+  assert.match(part.series.color, /^#/);
+
+  // a type without stacking has no segment order; a pie has no category order
+  assert.equal(cardModel(createProject('clustered').slides[0].charts[0], [], style).segmentOrder, null);
+  assert.equal(cardModel(createProject('pie').slides[0].charts[0], [], style).categoryOrder, null);
+  assert.equal(cardModel(null, [], style), null);
+});

@@ -6,6 +6,7 @@ import { allCommands, elementFor, INSERT_PREFIX } from './commands.js';
 import { cellFor } from '../core/export/readback.js';
 import { readXlsx, sliceRange } from '../core/import/xlsx.js';
 import { normalizeSheet } from '../core/data.js';
+import { renderCard } from './card.js';
 import { changeType } from '../renderer/actions.js';
 import { state, replaceProject, subscribe, currentChart, select, mutate } from '../renderer/state.js';
 import { createProject, createChart, uid, renderSlide } from '../core/project.js';
@@ -409,6 +410,7 @@ setDropHandler(async (items) => {
 
 subscribe((change) => {
   queueMicrotask(show);
+  queueMicrotask(() => renderCard($('#sel-card')));
   if (!change.selectionOnly && autoUpdate() && link) setTimeout(() => { if (dirty()) schedule(); }, 0);
 });
 for (const id of ['#use-theme', '#auto-update']) $(id).addEventListener('change', () => { show(); if (dirty() && autoUpdate()) schedule(); });

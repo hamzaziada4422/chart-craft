@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createProject, createChart } from '../src/core/project.js';
 import { exportPptx } from '../src/core/export/pptx.js';
-import { drawOnSlide, inspectSlide, followShape, treeChildren, withoutEmptyPlaceholders, freeFrame, coversArea, sideBySide } from '../src/core/export/inject.js';
+import { drawOnSlide, inspectSlide, followShape, treeChildren, withoutEmptyPlaceholders, freeFrame, coversArea, sideBySide, placeholderFrame } from '../src/core/export/inject.js';
 import { createHost, fromBase64, toBase64 } from '../src/addin/ppt.js';
 import { addElement } from '../src/core/export/inject.js';
 import { ELEMENTS } from '../src/core/export/elements.js';
@@ -570,4 +570,22 @@ test('a chart that fills the slide makes room for a second one', async () => {
   assert.equal(coversArea(a, { x: a.x, y: a.y, w: a.w, h: a.h }), true);
   assert.equal(sideBySide({ x: 0, y: 0, w: 100, h: 50 }, 10)[1].x, 55);
   assert.ok(first.chartId && second.chartId);
+});
+
+test('a new chart takes the rectangle of an empty content placeholder, from the slide or its layout', async () => {
+  const empty = await userSlide();
+  assert.equal(await placeholderFrame(empty), null, 'a slide with only a title has no placeholder to fill');
+  const zip = await unpack(empty);
+  const slide = textOf(zip, 'ppt/slides/slide1.xml');
+  const ph = (attrs, box) => `<p:sp><p:nvSpPr><p:cNvPr id="90" name="Content"/><p:cNvSpPr/><p:nvPr><p:ph ${attrs}/></p:nvPr></p:nvSpPr><p:spPr>${box ? `<a:xfrm><a:off x="${40 * 12700}" y="${120 * 12700}"/><a:ext cx="${700 * 12700}" cy="${300 * 12700}"/></a:xfrm>` : ''}</p:spPr><p:txBody><a:bodyPr/><a:p/></p:txBody></p:sp>`;
+  const withPh = (xml) => new Map([...zip].map(([n, d]) => [n, n === 'ppt/slides/slide1.xml' ? new TextEncoder().encode(xml) : d]));
+  const pack = (files) => createZip([...files].map(([name, data]) => ({ name, data })));
+  const own = await placeholderFrame(await pack(withPh(slide.replace('</p:spTree>', `${ph('idx="1"', true)}</p:spTree>`))));
+  assert.deepEqual(own, { x: 40, y: 120, w: 700, h: 300 });
+  // no position on the slide: it comes from the layout's placeholder with the same index
+  const files = withPh(slide.replace('</p:spTree>', `${ph('idx="1"', false)}</p:spTree>`));
+  const layoutName = [...files.keys()].find((n) => /^ppt\/slideLayouts\/slideLayout\d+\.xml$/.test(n));
+  const layout = new TextDecoder().decode(files.get(layoutName));
+  files.set(layoutName, new TextEncoder().encode(layout.replace('</p:spTree>', `${ph('idx="1"', true)}</p:spTree>`)));
+  assert.deepEqual(await placeholderFrame(await pack(files)), { x: 40, y: 120, w: 700, h: 300 });
 });
