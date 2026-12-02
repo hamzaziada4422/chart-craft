@@ -5,6 +5,7 @@ import { sceneToSvg } from '../core/export/svg.js';
 import { arrowOf, targetAt, retarget } from '../core/targets.js';
 import { SLIDE_W, SLIDE_H } from '../core/scene.js';
 import { resolveStyle } from '../core/theme.js';
+import { parseNumber } from '../core/format.js';
 import { state, mutate, currentSlide, currentChart, select } from './state.js';
 import { $, h, svgElement } from './dom.js';
 import { openMenu, closeMenu } from './menu.js';
@@ -407,7 +408,7 @@ function onKey(event) {
     if (!a) return undefined;
     if (a.type === 'valueline' && a.value !== 'mean') {
       const step = event.shiftKey ? 10 : 1;
-      act.updateAnnotation(a.id, { value: String(Number(a.value) + (dy ? -dy / Math.abs(dy) : dx / Math.abs(dx)) * step) }, 'nudge');
+      act.updateAnnotation(a.id, { value: String((parseNumber(a.value) ?? 0) + (dy ? -dy / Math.abs(dy) : dx / Math.abs(dx)) * step) }, 'nudge');
     } else if (a.type === 'arrow') {
       act.updateAnnotation(a.id, { x1: a.x1 + dx / chart.frame.w, x2: a.x2 + dx / chart.frame.w, y1: a.y1 + dy / chart.frame.h, y2: a.y2 + dy / chart.frame.h }, 'nudge');
     } else if (['text', 'harvey', 'checkbox', 'image'].includes(a.type)) {

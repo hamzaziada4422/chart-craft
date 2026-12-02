@@ -136,8 +136,14 @@ export function createHost({ PowerPoint, Office }) {
         const slideId = await currentSlideId(context);
         const target = items.length === 1 ? await selectedBox(context) : null;
         let bytes = await exportSlide(context, slideId);
-        const { width, height } = await inspectSlide(bytes);
-        const area = target || defaultSlideFrame(width, height);
+        const info = await inspectSlide(bytes);
+        const { width, height } = info;
+        let area = target || defaultSlideFrame(width, height);
+        if (!target && info.charts.length) {
+          // a new chart never lands exactly on top of an existing one: cascade it down and to the right
+          const step = Math.min(36 * info.charts.length, area.w / 3, area.h / 3);
+          area = { x: area.x + step, y: area.y + step, w: area.w - step, h: area.h - step };
+        }
         const columns = Math.ceil(Math.sqrt(items.length));
         const rows = Math.ceil(items.length / columns);
         const gap = items.length > 1 ? 10 : 0;

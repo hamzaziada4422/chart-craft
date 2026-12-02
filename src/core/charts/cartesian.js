@@ -203,7 +203,8 @@ export function layoutCartesian(ctx) {
   };
 
   // ---- value domain ----
-  const primary = [0];
+  // line charts zoom to their data when the lines sit well above zero; every other chart starts at zero
+  const primary = family === 'line' ? [] : [0];
   const secondary = [];
   for (const cat of cats) for (const g of cat.segments) primary.push(g.from, g.to);
   const lines = lineSeries.map((s) => {
@@ -230,6 +231,11 @@ export function layoutCartesian(ctx) {
   for (const l of lines) (l.axis === 2 ? secondary : primary).push(...l.values.filter((v) => v != null));
   const valueLines = (options.annotations || []).filter((a) => a.type === 'valueline' && a.value !== 'mean');
   for (const v of valueLines) if (parseNumber(v.value) != null) primary.push(parseNumber(v.value));
+  if (family === 'line') {
+    const lo = Math.min(...primary);
+    const hi = Math.max(...primary);
+    if (!primary.length || lo <= 0 || lo <= hi * 0.5) primary.push(0);
+  }
 
   const axis = options.axis || {};
   const showAxis = axis.show ?? (family === 'line');
