@@ -6,16 +6,27 @@ Chart Craft is an independent implementation written from public documentation o
 how this class of tool behaves. It contains no code, templates or artwork from
 think-cell, and is not affiliated with or endorsed by think-cell.
 
+## Download
+
+| | |
+|---|---|
+| **Windows** (recommended for sharing) | [**Download Chart-Craft-Setup.exe**](https://github.com/hamzaziada4422/chart-craft/releases/latest/download/Chart-Craft-Setup.exe) |
+| Mac, Apple silicon | [Chart-Craft-Mac-AppleSilicon.dmg](https://github.com/hamzaziada4422/chart-craft/releases/latest/download/Chart-Craft-Mac-AppleSilicon.dmg) |
+| Mac, Intel | [Chart-Craft-Mac-Intel.dmg](https://github.com/hamzaziada4422/chart-craft/releases/latest/download/Chart-Craft-Mac-Intel.dmg) |
+
+These links always give the newest version. You need Microsoft 365 PowerPoint for the add-in; the app also works on its own.
+
 ## Get started (for people you share this with)
 
-You need Microsoft 365 PowerPoint for the add-in. The app also works on its own.
-
-**Windows**
-1. From **Releases**, download `Chart-Craft-1.3.3-win-x64-setup.exe` and run it.
-   If Windows warns you: **More info → Run anyway**.
-2. Open Chart Craft and press **Add to PowerPoint**. Choose **Set up**, then **Yes** on
-   the Windows security warning about the `localhost` certificate.
+**Windows: three clicks**
+1. Run `Chart-Craft-Setup.exe`. It installs for your user only and opens straight away.
+   If Windows says it protected your PC (the file is not code-signed): **More info → Run anyway**.
+2. Chart Craft offers to add itself to PowerPoint: choose **Set up**, then **Yes** on the Windows
+   security prompt about the `localhost` certificate. From then on it starts quietly with Windows
+   (look for its icon near the clock), so the add-in always works.
 3. Close PowerPoint completely, open it again, and use the **Chart Craft** tab.
+
+(To undo it: in Chart Craft choose **PowerPoint → Remove Add-in**, then uninstall Chart Craft in Windows Settings.)
 
 **Mac**
 1. Download the DMG (`arm64` for Apple silicon, `x64` for Intel) and drag Chart Craft
@@ -70,10 +81,10 @@ Download from the repository's **Releases** page (or build locally into `dist/`)
 
 | Platform | File |
 | --- | --- |
-| Mac with Apple silicon | `Chart-Craft-1.3.3-mac-arm64.dmg` |
-| Intel Mac | `Chart-Craft-1.3.3-mac-x64.dmg` |
-| Windows installer | `Chart-Craft-1.3.3-win-x64-setup.exe` |
-| Windows, no install | `Chart-Craft-1.3.3-win-x64-portable.exe` |
+| Mac with Apple silicon | `Chart-Craft-1.4.0-mac-arm64.dmg` |
+| Intel Mac | `Chart-Craft-1.4.0-mac-x64.dmg` |
+| Windows installer | `Chart-Craft-1.4.0-win-x64-setup.exe` |
+| Windows, no install | `Chart-Craft-1.4.0-win-x64-portable.exe` |
 
 The builds are **not signed with a paid developer certificate**.
 

@@ -82,6 +82,8 @@ jobs:
           version=$(node -p "require('./package.json').version")
           notes="Installers built from commit $GITHUB_SHA. Each platform's files are added only after its install and launch checks pass on GitHub's machines. Not code-signed: see the README for first-launch steps."
           gh release view "v$version" >/dev/null 2>&1 || gh release create "v$version" --target "$GITHUB_SHA" --title "Chart Craft $version" --notes "$notes" || true
+          # a name that never changes, so one link always downloads the newest installer
+          cp installers/Chart-Craft-*-win-x64-setup.exe installers/Chart-Craft-Setup.exe
           gh release upload "v$version" installers/* --clobber
   publish-mac:
     needs: mac
@@ -101,4 +103,6 @@ jobs:
           version=$(node -p "require('./package.json').version")
           notes="Installers built from commit $GITHUB_SHA. Each platform's files are added only after its install and launch checks pass on GitHub's machines. Not code-signed: see the README for first-launch steps."
           gh release view "v$version" >/dev/null 2>&1 || gh release create "v$version" --target "$GITHUB_SHA" --title "Chart Craft $version" --notes "$notes" || true
+          cp installers/Chart-Craft-*-mac-arm64.dmg installers/Chart-Craft-Mac-AppleSilicon.dmg
+          cp installers/Chart-Craft-*-mac-x64.dmg installers/Chart-Craft-Mac-Intel.dmg
           gh release upload "v$version" installers/* --clobber

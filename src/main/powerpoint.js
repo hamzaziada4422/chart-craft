@@ -315,3 +315,11 @@ export function createAddin({ dir, platform = process.platform, home = os.homedi
     },
   };
 }
+
+/**
+ * First launch: offer to set up PowerPoint once, so installing the app is the only step a person takes.
+ * Never while building or testing, never twice, never when it is already set up.
+ */
+export function shouldOfferSetup({ installed, offered, env = {}, smoke = false }) {
+  return !installed && !offered && !smoke && !env.CI && !env.CHARTCRAFT_NO_PROMPT;
+}

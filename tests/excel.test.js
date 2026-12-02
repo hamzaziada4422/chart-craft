@@ -74,3 +74,14 @@ test('the add-in server exposes the Excel bridge only to requests that carry the
     server.close();
   }
 });
+
+import { shouldOfferSetup } from '../src/main/powerpoint.js';
+
+test('first launch offers PowerPoint setup once, and never while testing or when already set up', () => {
+  assert.equal(shouldOfferSetup({ installed: false, offered: false }), true);
+  assert.equal(shouldOfferSetup({ installed: true, offered: false }), false, 'already set up');
+  assert.equal(shouldOfferSetup({ installed: false, offered: true }), false, 'asked before');
+  assert.equal(shouldOfferSetup({ installed: false, offered: false, smoke: true }), false, 'smoke test');
+  assert.equal(shouldOfferSetup({ installed: false, offered: false, env: { CI: 'true' } }), false, 'continuous integration');
+  assert.equal(shouldOfferSetup({ installed: false, offered: false, env: { CHARTCRAFT_NO_PROMPT: '1' } }), false);
+});

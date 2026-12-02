@@ -6,7 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { renderFile } from './headless.js';
-import { createAddin, startServer } from './powerpoint.js';
+import { createAddin, startServer, shouldOfferSetup } from './powerpoint.js';
 import { createExcelBridge } from './excel.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -74,6 +74,8 @@ async function installAddin() {
   try {
     await addin().install();
     await serveAddin();
+    // on Windows the add-in needs the app running, so start it quietly with Windows (no window, just the tray icon)
+    if (process.platform === 'win32') app.setLoginItemSettings({ openAtLogin: true, args: ['--background'] });
     await message({
       type: 'info', message: 'Chart Craft is set up',
       detail: mac
@@ -97,6 +99,7 @@ async function removeAddin() {
     tray?.destroy();
     tray = null;
     await addin().remove();
+    if (process.platform === 'win32') app.setLoginItemSettings({ openAtLogin: false });
     await message({ type: 'info', message: 'The add-in was removed.' });
   } catch (error) {
     dialog.showErrorBox('Could not remove the add-in', error.message);
@@ -401,7 +404,9 @@ if (renderAt >= 0) {
       await smoke().catch((error) => { process.stderr.write(`${error.stack}\n`); app.exit(1); });
       return;
     }
-    await createWindow();
+    const installed = await addin().isInstalled().catch(() => false);
+    // started with Windows: stay in the tray, no window, until someone opens it
+    if (!(process.argv.includes('--background') && installed)) await createWindow();
     serveAddin()
       .then((ok) => { if (process.env.CHARTCRAFT_DEBUG) process.stderr.write(`add-in server: ${ok ? 'running' : 'not set up'}\n`); })
       .catch((error) => {
@@ -409,6 +414,13 @@ if (renderAt >= 0) {
         win?.webContents.send('notice', `PowerPoint add-in could not start: ${error.message}`);
       });
     app.on('activate', () => { if (!win) createWindow(); });
+    // the first time the app is opened, offer to set up PowerPoint right away
+    const flag = path.join(app.getPath('userData'), 'setup-offered');
+    const offered = await stat(flag).then(() => true, () => false);
+    if (shouldOfferSetup({ installed, offered, env: process.env, smoke: smokeAt >= 0 })) {
+      await writeFile(flag, new Date().toISOString());
+      setTimeout(() => installAddin().catch(() => {}), 1200);
+    }
   });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin' && !addinServer) app.quit(); });
 }
