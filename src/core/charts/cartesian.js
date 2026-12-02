@@ -2,7 +2,7 @@
 // Geometry is computed along a category axis (u) and a value axis (v), then
 // projected to the slide, so every chart works vertically and horizontally.
 
-import { parseNumber, niceTicks, formatPercent } from '../format.js';
+import { parseNumber, niceTicks, formatPercent, formatNumber } from '../format.js';
 import { categoryData } from '../data.js';
 import { resolveWaterfall, cagr, periodsBetween, parseDate } from '../calc.js';
 import { textWidth, lineHeight, wrapText, smoothCommands } from '../scene.js';
@@ -177,6 +177,8 @@ export function layoutCartesian(ctx) {
   const waterfallValues = family === 'waterfall' ? cats.flatMap((c) => c.segments.map((g) => g.value)) : [];
   const fmt = numberFormatter(options, [...allValues, ...waterfallValues]);
   const pctDecimals = options.pctDecimals ?? 0;
+  // series typed as 12%, 30% keep showing as percentages
+  const seriesPercent = (v) => formatNumber(v, { scale: 0.01, suffix: '%', decimals: 'auto', thousands: false });
   const showLabels = options.showLabels ?? family !== 'line';
   const showTotals = options.showTotals ?? (((type === 'stacked' || type === 'combo') && barSeries.length > 1) || family === 'mekko');
   const defaultContent = percent ? 'percent' : 'value';
@@ -192,7 +194,7 @@ export function layoutCartesian(ctx) {
 
   const segmentText = (seg, cat) => {
     const share = cat.base ? seg.value / Math.abs(cat.base) : 0;
-    const value = fmt(seg.value);
+    const value = seg.s?.percent ? seriesPercent(seg.value) : fmt(seg.value);
     if (content === 'percent') return formatPercent(share, pctDecimals);
     if (content === 'both') return `${value} (${formatPercent(share, pctDecimals)})`;
     if (content === 'series') return seg.s.name;
@@ -650,9 +652,11 @@ export function layoutCartesian(ctx) {
         if (marker !== 'none') drawMarker(scene, marker, p[0], p[1], 3, { fill: pointOpt.color || color, stroke: style.background, sw: 0.5, hit: pHit });
         const label = options.showLineLabels ?? (family === 'line' ? options.showLabels ?? true : true);
         if (!label || pointOpt.hideLabel || so.hideLabels) continue;
-        const text = pointOpt.text || fmt(v);
+        const text = pointOpt.text || (l.s?.percent ? seriesPercent(v) : fmt(v));
         const item = scene.text(p[0] + (horizontal ? 7 : 0), p[1] - (horizontal ? 0 : 6), text, {
           valign: horizontal ? 'middle' : 'bottom', align: horizontal ? 'left' : 'center', hit: pHit,
+          // a line over columns gets a background so its numbers stay readable
+          bg: family === 'line' ? undefined : style.background,
         });
         if (!horizontal) {
           if (clashes(ci, item.y, item.h)) item.y = p[1] + 5;

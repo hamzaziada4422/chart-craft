@@ -5,10 +5,9 @@ import { textWidth, lineHeight } from '../scene.js';
 import { contrastText, seriesColor } from '../theme.js';
 
 export function numberFormatter(options, values) {
+  // automatic decimals are worked out per label, so one 0.5 does not turn every 100 into 100.0
   const base = { ...(options.numberFormat || {}) };
-  if (base.decimals == null || base.decimals === 'auto') {
-    base.decimals = autoDecimals(values, base.scale || 1);
-  }
+  if (base.decimals == null) base.decimals = 'auto';
   return (v, extra) => formatNumber(v, { ...base, ...extra });
 }
 

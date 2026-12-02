@@ -160,7 +160,10 @@ export async function loadStyle() {
 async function readTables(file) {
   if (/\.xlsx$/i.test(file.name)) return readXlsx(file.bytes);
   if (/\.(xls|xlsm|xlsb)$/i.test(file.name)) throw new Error('Save the workbook as .xlsx first.');
-  return [{ name: '', rows: parseDelimited(decoder.decode(file.bytes)) }];
+  // Excel's "CSV" on Windows is Windows-1252, not UTF-8: fall back when the bytes are not valid UTF-8
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(file.bytes); } catch { text = new TextDecoder('windows-1252').decode(file.bytes); }
+  return [{ name: '', rows: parseDelimited(text) }];
 }
 
 function chooseImport(file, tables) {

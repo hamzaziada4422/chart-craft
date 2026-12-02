@@ -83,7 +83,7 @@ export function drawAnnotations(ctx, anchors) {
       }
       if (v == null || v < anchors.min || v > anchors.max) continue;
       const px = val(v);
-      const color = a.color || style.negative;
+      const color = a.color || style.lineColor;
       const hit = { kind: 'annotation', id: a.id };
       const end = anchors.uEnd + (horizontal ? 0 : 8);
       lineUV(anchors.uStart, px, end, px, { stroke: color, sw: 1.25, dash: [5, 3], hit });
