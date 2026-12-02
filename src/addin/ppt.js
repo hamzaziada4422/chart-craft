@@ -1,11 +1,12 @@
 // Everything that talks to PowerPoint. The Office globals are passed in, so the
 // logic can be exercised without PowerPoint.
 
-import { drawOnSlide, inspectSlide, addElement, defaultSlideFrame, TAG } from '../core/export/inject.js';
+import { drawOnSlide, inspectSlide, addElement, defaultSlideFrame, freeFrame, coversArea, sideBySide, TAG } from '../core/export/inject.js';
 import { arrange, switchDecimals } from './arrange.js';
 import { formatShape, TEXT_ACTIONS, ORDER } from './format.js';
 import { exportPptx } from '../core/export/pptx.js';
 import { readEdits, parseShapeName } from '../core/export/readback.js';
+import { isUiName, parseUiName, toolbarLayout, uiName } from './toolbar.js';
 
 export const toBase64 = (bytes) => {
   let binary = '';
@@ -23,6 +24,8 @@ export function createHost({ PowerPoint, Office }) {
       throw new Error('Drawing on a slide needs a newer PowerPoint (PowerPointApi 1.8). Update Microsoft 365 and try again.');
     }
   };
+
+  let slideSize = null; // the presentation's slide size in points, read once
 
   // PowerPoint calls must not overlap: each one waits for the one before
   let queue = Promise.resolve();
@@ -50,7 +53,20 @@ export function createHost({ PowerPoint, Office }) {
     return id;
   }
 
-  async function exportSlide(context, id) {
+  /** Remove the on-slide button strip. Returns how many shapes went. */
+  async function dropToolbar(context, id) {
+    const shapes = context.presentation.slides.getItem(id).shapes;
+    shapes.load('items/name');
+    await context.sync();
+    const stale = shapes.items.filter((s) => isUiName(s.name));
+    stale.forEach((s) => s.delete());
+    if (stale.length) await context.sync();
+    return stale.length;
+  }
+
+  // the buttons must never end up in a redrawn or exported slide
+  async function exportSlide(context, id, { keepUi = false } = {}) {
+    if (!keepUi) await dropToolbar(context, id);
     const result = context.presentation.slides.getItem(id).exportAsBase64();
     await context.sync();
     return fromBase64(result.value);
@@ -127,8 +143,16 @@ export function createHost({ PowerPoint, Office }) {
         const slideId = await currentSlideId(context);
         const target = items.length === 1 ? await selectedBox(context) : null;
         let bytes = await exportSlide(context, slideId);
-        const { width, height } = await inspectSlide(bytes);
-        const area = target || defaultSlideFrame(width, height);
+        const { width, height, charts: present } = await inspectSlide(bytes);
+        // new charts go beside the ones already there instead of on top of them
+        let area = target || freeFrame(defaultSlideFrame(width, height), present.map((c) => c.box));
+        // a chart that fills the slide moves to the left half and the new one takes the right half
+        const only = present[0];
+        if (!target && items.length === 1 && present.length === 1 && coversArea(only.box, defaultSlideFrame(width, height))) {
+          const [left, right] = sideBySide(defaultSlideFrame(width, height));
+          bytes = (await drawOnSlide(bytes, { chart: only.payload.chart, style: only.payload.style, useTheme: only.payload.useTheme, shapeId: only.shapeId, frame: left, follow: false })).bytes;
+          area = right;
+        }
         const columns = Math.ceil(Math.sqrt(items.length));
         const rows = Math.ceil(items.length / columns);
         const gap = items.length > 1 ? 10 : 0;
@@ -156,6 +180,12 @@ export function createHost({ PowerPoint, Office }) {
         shapes.load('items/id,items/name');
         await context.sync();
         if (!shapes.items.length) return null;
+        const slideId = await currentSlideId(context);
+        const pressed = shapes.items.map((s) => parseUiName(s.name)).find(Boolean);
+        if (pressed) {
+          const found = (await inspectSlide(await exportSlide(context, slideId, { keepUi: true }))).charts.find((c) => c.payload.chart.id === pressed.chartId);
+          return found ? { slideId, shapeId: found.shapeId, payload: found.payload, part: null, ui: pressed.action } : null;
+        }
         const tags = shapes.items.map((s) => {
           const tag = s.tags.getItemOrNullObject(TAG);
           tag.load('value');
@@ -163,7 +193,6 @@ export function createHost({ PowerPoint, Office }) {
         });
         await context.sync();
         const index = tags.findIndex((t) => !t.isNullObject);
-        const slideId = await currentSlideId(context);
         if (index >= 0) {
           let payload;
           try { payload = JSON.parse(tags[index].value); } catch { return null; }
@@ -171,9 +200,56 @@ export function createHost({ PowerPoint, Office }) {
         }
         const mark = shapes.items.map((s) => parseShapeName(s.name)).find(Boolean);
         if (!mark) return null;
-        const found = (await inspectSlide(await exportSlide(context, slideId))).charts.find((c) => c.payload.chart.id === mark.chartId);
+        const found = (await inspectSlide(await exportSlide(context, slideId, { keepUi: true }))).charts.find((c) => c.payload.chart.id === mark.chartId);
         if (!found) return null;
         return { slideId, shapeId: found.shapeId, payload: found.payload, part: found.payload.parts?.find((p) => p.i === mark.index) || null };
+      });
+    },
+
+    /** Show the button strip under a chart. `shapeId` is the chart's group. */
+    showToolbar({ slideId, shapeId, chartId }) {
+      need();
+      return serial(async (context) => {
+        const slide = context.presentation.slides.getItem(slideId);
+        const group = slide.shapes.getItem(String(shapeId).split('#')[0]);
+        group.load('left,top,width,height');
+        slide.shapes.load('items/name');
+        await context.sync();
+        const mine = slide.shapes.items.filter((s) => isUiName(s.name));
+        // already there for this chart: leave it alone, so selecting again costs nothing
+        if (mine.length && mine.every((s) => parseUiName(s.name)?.chartId === chartId)) return true;
+        mine.forEach((s) => s.delete());
+        slideSize ||= await inspectSlide(await exportSlide(context, slideId, { keepUi: true }));
+        const placed = toolbarLayout({ left: group.left, top: group.top, width: group.width, height: group.height }, slideSize);
+        for (const b of placed) {
+          const shape = slide.shapes.addGeometricShape(PowerPoint.GeometricShapeType.roundRectangle, { left: b.left, top: b.top, width: b.width, height: b.height });
+          shape.name = uiName(b.action, chartId);
+          shape.fill.setSolidColor('#17233F');
+          shape.lineFormat.visible = false;
+          const frame = shape.textFrame;
+          frame.wordWrap = false;
+          frame.leftMargin = 1; frame.rightMargin = 1; frame.topMargin = 0; frame.bottomMargin = 0;
+          frame.textRange.text = b.label;
+          frame.textRange.font.size = 9;
+          frame.textRange.font.color = '#FFFFFF';
+          frame.textRange.paragraphFormat.horizontalAlignment = 'Center';
+        }
+        await context.sync();
+        return true;
+      });
+    },
+
+    hideToolbar(slideId) {
+      need();
+      return serial((context) => dropToolbar(context, slideId));
+    },
+
+    /** Select a chart's group again, e.g. after one of its buttons was pressed. */
+    selectShape({ slideId, shapeId }) {
+      need();
+      return serial(async (context) => {
+        context.presentation.slides.getItem(slideId).setSelectedShapes([String(shapeId).split('#')[0]]);
+        await context.sync();
       });
     },
 

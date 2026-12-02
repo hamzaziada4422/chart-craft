@@ -338,3 +338,39 @@ export async function addElement(bytes, key, at) {
   const shapeName = /name="([^"]*)"/.exec(shape)[1];
   return { bytes: await createZip([...files].map(([name, data]) => ({ name, data }))), shapeName, shapeId: String(first) };
 }
+
+const overlap = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 1 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 1;
+
+/**
+ * Room for a new chart that does not cover the ones already on the slide: the whole area if
+ * it is free, otherwise the half beside them (or above/below), otherwise the area cascaded.
+ */
+export function freeFrame(area, taken) {
+  const boxes = taken.filter(Boolean);
+  if (!boxes.some((b) => overlap(area, b))) return area;
+  const gap = 12;
+  const halves = [
+    { x: area.x + area.w / 2 + gap / 2, y: area.y, w: area.w / 2 - gap / 2, h: area.h },
+    { x: area.x, y: area.y, w: area.w / 2 - gap / 2, h: area.h },
+    { x: area.x, y: area.y + area.h / 2 + gap / 2, w: area.w, h: area.h / 2 - gap / 2 },
+    { x: area.x, y: area.y, w: area.w, h: area.h / 2 - gap / 2 },
+  ];
+  const free = halves.find((half) => !boxes.some((b) => overlap(half, b)));
+  if (free) return free;
+  const step = 24 * boxes.length;
+  return { ...area, x: area.x + step, y: area.y + step, w: area.w - step, h: area.h - step };
+}
+
+/** Does an existing chart take up (nearly) all of the area a new one would go in? */
+export function coversArea(box, area) {
+  if (!box) return false;
+  const w = Math.min(box.x + box.w, area.x + area.w) - Math.max(box.x, area.x);
+  const h = Math.min(box.y + box.h, area.y + area.h) - Math.max(box.y, area.y);
+  return w > 0 && h > 0 && (w * h) / (area.w * area.h) > 0.7;
+}
+
+/** Left and right halves of an area, for a chart that makes room for a new one. */
+export function sideBySide(area, gap = 12) {
+  const w = (area.w - gap) / 2;
+  return [{ ...area, w }, { ...area, x: area.x + w + gap, w }];
+}

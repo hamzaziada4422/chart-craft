@@ -7,6 +7,7 @@ import os from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { renderFile } from './headless.js';
 import { createAddin, startServer } from './powerpoint.js';
+import { createExcelBridge } from './excel.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(HERE, '..');
@@ -37,7 +38,9 @@ async function serveAddin() {
   const credentials = await addin().credentials();
   if (!credentials) return false;
   if (await addin().refresh()) win?.webContents.send('notice', 'The PowerPoint ribbon was updated. Quit and reopen PowerPoint.');
-  addinServer = await startServer(SRC, credentials);
+  addinServer = await startServer(SRC, credentials, undefined, {
+    excel: createExcelBridge({ dir: path.join(app.getPath('userData'), 'excel'), open: (file) => shell.openPath(file) }),
+  });
   keepRunning();
   return true;
 }
@@ -399,7 +402,12 @@ if (renderAt >= 0) {
       return;
     }
     await createWindow();
-    serveAddin().catch((error) => win?.webContents.send('notice', `PowerPoint add-in could not start: ${error.message}`));
+    serveAddin()
+      .then((ok) => { if (process.env.CHARTCRAFT_DEBUG) process.stderr.write(`add-in server: ${ok ? 'running' : 'not set up'}\n`); })
+      .catch((error) => {
+        if (process.env.CHARTCRAFT_DEBUG) process.stderr.write(`add-in server failed: ${error.stack}\n`);
+        win?.webContents.send('notice', `PowerPoint add-in could not start: ${error.message}`);
+      });
     app.on('activate', () => { if (!win) createWindow(); });
   });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin' && !addinServer) app.quit(); });
