@@ -51,7 +51,7 @@ export function differenceLabel(anchors, a) {
   const d = difference(from, to, mode);
   if (d == null) return 'n/a';
   if (mode === 'abs') {
-    if (percentChart || (a.from.value == null && anchors.isPercentSeries?.(a.from.series ?? null))) return `${d > 0 ? '+' : ''}${(d * 100).toFixed(a.decimals ?? (percentChart ? 0 : 1))} pp`;
+    if (percentChart) return `${d > 0 ? '+' : ''}${(d * 100).toFixed(a.decimals ?? 0)} pp`;
     return anchors.fmt(d, { plusSign: true, ...(a.decimals != null ? { decimals: a.decimals } : {}) });
   }
   return formatPercent(d, a.decimals ?? 0, true);
@@ -83,7 +83,7 @@ export function drawAnnotations(ctx, anchors) {
       }
       if (v == null || v < anchors.min || v > anchors.max) continue;
       const px = val(v);
-      const color = a.color || style.lineColor;
+      const color = a.color || style.negative;
       const hit = { kind: 'annotation', id: a.id };
       const end = anchors.uEnd + (horizontal ? 0 : 8);
       lineUV(anchors.uStart, px, end, px, { stroke: color, sw: 1.25, dash: [5, 3], hit });
@@ -98,42 +98,76 @@ export function drawAnnotations(ctx, anchors) {
       item.labelKey = `ann:${a.id}`;
     }
 
-    // narrow arrows sit closest to the data; a wider arrow goes above every arrow it overlaps
-    const spanOf = (a) => Math.abs(order.indexOf(a.to) - order.indexOf(a.from));
-    const placedSpans = [];
-    const cagrs = list.filter((i) => i.type === 'cagr' && exists(anchors, i.from) && exists(anchors, i.to) && i.from !== i.to)
-      .sort((x, y) => spanOf(x) - spanOf(y));
-    for (const a of cagrs) {
+    let level = 0;
+    for (const a of list.filter((i) => i.type === 'cagr')) {
+      if (!exists(anchors, a.from) || !exists(anchors, a.to) || a.from === a.to) continue;
       const first = Math.min(order.indexOf(a.from), order.indexOf(a.to));
       const last = Math.max(order.indexOf(a.from), order.indexOf(a.to));
-      const level = placedSpans.filter((q) => q.first <= last && first <= q.last).reduce((m, q) => Math.max(m, q.level + 1), 0);
-      placedSpans.push({ first, last, level });
       const range = order.slice(first, last + 1);
-      // furthest data point (in the value direction) under the arrow
-      const reach = range.map((ci) => anchors.cats[ci].topPx).reduce((m, p) => (dir > 0 ? Math.max(m, p) : Math.min(m, p)));
-      const step = horizontal ? 56 : 30;
-      const px = reach + dir * (anchors.labelClearance + (horizontal ? 24 : 12) + level * step);
-      const color = a.color || style.lineColor;
-      const hit = { kind: 'annotation', id: a.id };
+      // a CAGR arrow rises (or falls) with the data: from just above the first column's label
+      // to just above the last one's, and clear of every column in between
+      const gap = horizontal ? 10 : 8;
+      const clear = (ci) => anchors.cats[ci].topPx + dir * (anchors.labelClearance + gap);
       const ua = center(a.from);
       const ub = center(a.to);
-      for (const [u, ci] of [[ua, a.from], [ub, a.to]]) {
-        const tip = anchors.cats[ci].topPx + dir * anchors.labelClearance;
-        if ((px - tip) * dir > 3) lineUV(u, tip, u, px, { stroke: color, sw: 0.6, dash: [1.5, 2], hit });
+      let va = clear(a.from);
+      let vb = clear(a.to);
+      let lift = 0;
+      for (const ci of range) {
+        const t = ub === ua ? 0 : (center(ci) - ua) / (ub - ua);
+        lift = Math.max(lift, (clear(ci) - (va + (vb - va) * t)) * dir);
       }
-      const p0 = point(ua, px);
-      const p1 = point(ub, px);
-      scene.line(p0[0], p0[1], p1[0], p1[1], { stroke: color, sw: 1.25, arrowEnd: true, hit });
-      const mid = point((ua + ub) / 2, px);
+      lift += level * (horizontal ? 40 : 26);
+      va += dir * lift;
+      vb += dir * lift;
+      level++;
+      const color = a.color || style.lineColor;
+      const hit = { kind: 'annotation', id: a.id };
+      const p0 = point(ua, va);
+      const p1 = point(ub, vb);
+      scene.line(p0[0], p0[1], p1[0], p1[1], { stroke: color, sw: 1.5, arrowEnd: true, hit });
+      const mid = point((ua + ub) / 2, (va + vb) / 2);
       const label = cagrLabel(anchors, a);
       bubble(scene, a, mid[0], mid[1], a.label ? a.label.replace('{value}', label) : label, color);
     }
 
     let lane = 0;
+    let bracketLevel = 0;
     for (const a of list.filter((i) => i.type === 'diff')) {
       if (!a.from || !a.to) continue;
       if (a.from.value == null && !exists(anchors, a.from.cat)) continue;
       if (a.to.value == null && !exists(anchors, a.to.cat)) continue;
+      // "change from the top": an elbow from one total to the other, beside the bars (above columns,
+      // right of bars), with the figure in an oval on the stretch between them, as think-cell draws it
+      if (a.kind === 'top' && a.from.value == null && a.to.value == null) {
+        // bars carry wide value labels (three digits and more): leave room so the arrow end is not on top of one
+        const gap = horizontal ? 20 : 6;
+        const tip = (ci) => anchors.cats[ci].topPx + dir * (anchors.labelClearance + gap);
+        const ia = order.indexOf(a.from.cat);
+        const ib = order.indexOf(a.to.cat);
+        const span = order.slice(Math.min(ia, ib), Math.max(ia, ib) + 1);
+        const reach = span.map(tip).reduce((m, v) => (dir > 0 ? Math.max(m, v) : Math.min(m, v)));
+        const lanePx = reach + dir * (horizontal ? 24 : 18 + bracketLevel * 26);
+        if (horizontal) bracketLevel += 0; else bracketLevel++;
+        const ua = center(a.from.cat);
+        const ub = center(a.to.cat);
+        const color = a.color || style.lineColor;
+        const hit = { kind: 'annotation', id: a.id };
+        const [reverse] = [a.mode === 'relrev'];
+        const [tailCat, headCat, tu, hu] = reverse ? [a.to.cat, a.from.cat, ub, ua] : [a.from.cat, a.to.cat, ua, ub];
+        const t0 = point(tu, tip(tailCat));
+        const t1 = point(tu, lanePx);
+        const h1 = point(hu, lanePx);
+        const h0 = point(hu, tip(headCat));
+        // the ends that can be dragged onto another column say which end of the arrow they are
+        scene.line(t0[0], t0[1], t1[0], t1[1], { stroke: color, sw: 1.25, hit, anchorEnd: reverse ? 'head' : 'tail', anchorAt: 0 });
+        scene.line(t1[0], t1[1], h1[0], h1[1], { stroke: color, sw: 1.25, hit });
+        scene.line(h1[0], h1[1], h0[0], h0[1], { stroke: color, sw: 1.25, arrowEnd: true, hit, anchorEnd: reverse ? 'tail' : 'head', anchorAt: 2 });
+        const label = differenceLabel(anchors, a);
+        const mid = point((ua + ub) / 2, lanePx);
+        bubble(scene, a, mid[0], mid[1], a.label ? a.label.replace('{value}', label) : label, color);
+        continue;
+      }
       const levelOf = (end) => (end.value != null
         ? val(parseNumber(end.value) ?? 0)
         : anchors.scaleFor(end.series)(anchors.level(end.cat, end.series ?? null) ?? 0));

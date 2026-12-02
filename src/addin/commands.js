@@ -8,7 +8,8 @@ export const INSERT_PREFIX = 'insert_';
 
 export const ELEMENT_COMMANDS = [
   { id: 'annotate_cagr', label: 'CAGR arrow', tip: 'Compound annual growth between the first and last column.' },
-  { id: 'annotate_diff', label: 'Difference arrow', tip: 'Change between the last two columns.' },
+  { id: 'annotate_diff', label: 'Change from the top', tip: 'Change between the tops of two columns (their totals).' },
+  { id: 'annotate_level', label: 'Level change', tip: 'Change between two levels: any segment of a column, not only its top.' },
   { id: 'annotate_mean', label: 'Average line', tip: 'A line at the average of the column totals.' },
   { id: 'add_text', label: 'Text box', tip: 'A text box that travels with the chart.' },
   { id: 'add_harvey', label: 'Harvey ball', tip: 'A Harvey ball on the chart.' },
@@ -92,18 +93,14 @@ export const PANE_COMMANDS = [
 /** The Chart Craft tab: groups of buttons and menus. `icon` names a generated icon. */
 export function ribbon() {
   const inserts = insertCommands();
-  const group = (names) => inserts.filter((c) => names.includes(c.group));
   const menu = (id, label, icon, commands) => ({ id, label, icon, commands });
   const button = (command, icon, label = command.label) => ({ id: command.id, label, icon, command });
   const find = (list, id) => list.find((c) => c.id === id);
   return [
     { id: 'Charts', label: 'Insert', controls: [
       button(find(PANE_COMMANDS, 'open_library'), 'library'),
-      menu('Columns', 'Column & bar', 'column', group(['Column & bar'])),
-      menu('Lines', 'Line & area', 'line', group(['Line & area'])),
-      menu('Bridges', 'Waterfall & Mekko', 'waterfall', group(['Waterfall', 'Mekko'])),
-      menu('Shares', 'Pie & scatter', 'pie', group(['Pie', 'Scatter & bubble'])),
-      menu('Plans', 'Gantt & more', 'gantt', group(['Timeline', 'Special'])),
+      menu('Charts', 'Charts', 'column', gallery(inserts)),
+      menu('MoreCharts', 'More charts', 'gantt', rest(inserts)),
     ] },
     { id: 'Elements', label: 'Elements', controls: [
       button(find(ELEMENT_BUTTONS, 'element_textbox'), 'textbox'),
@@ -146,6 +143,16 @@ export function ribbon() {
   ];
 }
 
+/** The chart gallery in the order and with the names think-cell shows them. */
+export const GALLERY = [
+  ['stacked', 'Stacked Column/Bar'], ['percent', '100% Column/Bar'], ['clustered', 'Clustered Column/Bar'],
+  ['waterfall', 'Build-Up Waterfall'], ['waterfallDown', 'Build-Down Waterfall'], ['mekko', 'Mekko (% Axis)'],
+  ['combo', 'Combination'], ['line', 'Line/Profile'], ['area', 'Stacked Area'], ['area100', '100% Area'],
+  ['mekkoUnit', 'Mekko (Unit Axis)'], ['pie', 'Pie'], ['doughnut', 'Doughnut'], ['scatter', 'Scatter'], ['bubble', 'Bubble'], ['gantt', 'Gantt/Timeline'],
+];
+const gallery = (inserts) => GALLERY.map(([type, label]) => inserts.find((c) => c.type === type) && { ...inserts.find((c) => c.type === type), label }).filter(Boolean);
+const rest = (inserts) => inserts.filter((c) => !GALLERY.some(([type]) => type === c.type));
+
 export const allCommands = () => ribbon().flatMap((g) => g.controls.flatMap((c) => (c.commands ? c.commands : c.command ? [c.command] : [])));
 
 /** The annotation or element a ribbon command adds to a chart. */
@@ -158,7 +165,8 @@ export function elementFor(command, chart) {
   const columns = ['stacked', 'clustered', 'percent', 'combo', 'waterfall', 'line', 'area', 'area100', 'mekko', 'mekkoUnit'];
   switch (command) {
     case 'annotate_cagr': need(columns); return { type: 'cagr', from: 0, to: last };
-    case 'annotate_diff': need(columns); return { type: 'diff', from: { cat: Math.max(0, last - 1), ...series }, to: { cat: last, ...series }, mode: 'rel' };
+    case 'annotate_diff': need(columns); return { type: 'diff', kind: 'top', from: { cat: Math.max(0, last - 1), ...series }, to: { cat: last, ...series }, mode: 'rel' };
+    case 'annotate_level': need(columns); return { type: 'diff', kind: 'level', from: { cat: Math.max(0, last - 1), series: 0 }, to: { cat: last, series: 0 }, mode: 'rel' };
     case 'annotate_mean': need([...columns, 'football']); return { type: 'valueline', value: 'mean' };
     case 'add_text': return { type: 'text', text: 'Text', x: 0.4, y: 0.02, box: true };
     case 'add_harvey': return { type: 'harvey', x: 0.04, y: 0.06, fraction: 0.5, r: 11 };

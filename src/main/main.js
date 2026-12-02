@@ -6,7 +6,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { renderFile } from './headless.js';
-import { createAddin, startServer } from './powerpoint.js';
+import { createAddin, startServer, shouldOfferSetup } from './powerpoint.js';
+import { createExcelBridge } from './excel.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(HERE, '..');
@@ -44,27 +45,18 @@ async function serveAddinNow() {
   const credentials = await addin().credentials();
   if (!credentials) return false;
   if (await addin().refresh().catch(() => false)) win?.webContents.send('notice', 'The PowerPoint ribbon was updated. Quit and reopen PowerPoint.');
-  addinServer = await startServer(SRC, credentials);
+  addinServer = await startServer(SRC, credentials, undefined, {
+    excel: createExcelBridge({ dir: path.join(app.getPath('userData'), 'excel'), open: (file) => shell.openPath(file) }),
+  });
   keepRunning();
-  startWithSystem(true);
   renewIfExpiring().catch(() => {});
   return true;
 }
 
-/** The add-in only works while this app runs, so start it (hidden) when the user signs in. */
-function startWithSystem(enabled) {
-  if (process.platform !== 'win32' && process.platform !== 'darwin') return;
-  if (!app.isPackaged) return; // a development run would register a bare Electron
-  try {
-    // the portable build runs from a temporary folder: register the file the user started
-    const portable = process.env.PORTABLE_EXECUTABLE_FILE;
-    app.setLoginItemSettings({ openAtLogin: enabled, openAsHidden: enabled, name: 'Chart Craft', ...(portable ? { path: portable } : {}), args: enabled ? ['--hidden'] : [] });
-  } catch { /* a managed computer may forbid login items; the add-in still works while the app is open */ }
-}
-
 let renewAsked = false;
+/** The certificate lasts about two years: offer to renew it in its last month, once per run. */
 async function renewIfExpiring() {
-  if (renewAsked) return; // ask once per run, also after a failed renewal
+  if (renewAsked) return;
   renewAsked = true;
   const days = await addin().daysLeft();
   if (days == null || days > 30) return;
@@ -92,7 +84,7 @@ function keepRunning() {
   if (process.platform !== 'win32' || tray) return;
   tray = new Tray(nativeImage.createFromPath(path.join(SRC, 'addin', 'icons', 'app-32.png')));
   tray.setToolTip('Chart Craft is serving the PowerPoint add-in');
-  const open = () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } else createWindow(); };
+  const open = () => { if (win) win.show(); else createWindow(); };
   tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open Chart Craft', click: open }, { label: 'Quit', click: () => app.quit() }]));
   tray.on('click', open);
 }
@@ -108,15 +100,17 @@ async function installAddin() {
     detail: [
       'This will, for your user account only:',
       '• create a security certificate for “localhost” (this computer) and trust it, so PowerPoint can load the add-in over HTTPS',
-      mac ? '• place the add-in file in PowerPoint’s add-in folder' : '• register the add-in in your Office settings in the registry\n• start Chart Craft in the background when you sign in, so the tab works without opening the app (turn off with Remove Add-in)',
+      mac ? '• place the add-in file in PowerPoint’s add-in folder' : '• register the add-in in your Office settings in the registry',
       mac ? 'macOS will ask for your password or Touch ID.' : 'Windows will ask you to confirm the certificate.',
-      '', 'Nothing is sent over the internet by Chart Craft. You can undo all of it from Chart Craft’s PowerPoint menu → Remove Add-in.',
+      '', 'Nothing is sent over the internet by Chart Craft. You can undo all of it with PowerPoint → Remove Add-in.',
     ].join('\n'),
   });
   if (consent.response !== 0) return;
   try {
     await addin().install();
     await serveAddin();
+    // on Windows the add-in needs the app running, so start it quietly with Windows (no window, just the tray icon)
+    if (process.platform === 'win32') app.setLoginItemSettings({ openAtLogin: true, args: ['--background'] });
     await message({
       type: 'info', message: 'Chart Craft is set up',
       detail: mac
@@ -139,8 +133,8 @@ async function removeAddin() {
     addinServer = null;
     tray?.destroy();
     tray = null;
-    startWithSystem(false);
     await addin().remove();
+    if (process.platform === 'win32') app.setLoginItemSettings({ openAtLogin: false });
     await message({ type: 'info', message: 'The add-in was removed.' });
   } catch (error) {
     dialog.showErrorBox('Could not remove the add-in', error.message);
@@ -423,15 +417,7 @@ if (renderAt >= 0) {
   });
   app.on('second-instance', (_e, argv) => {
     const file = argFile(argv);
-    // from the tray the window may be closed: open a new one instead of doing nothing
-    if (!win) {
-      pendingOpen = file || pendingOpen;
-      createWindow();
-      return;
-    }
-    if (win.isMinimized()) win.restore();
-    win.show();
-    win.focus();
+    if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
     if (file) openPath(file);
   });
   app.whenReady().then(async () => {
@@ -453,15 +439,23 @@ if (renderAt >= 0) {
       await smoke().catch((error) => { process.stderr.write(`${error.stack}\n`); app.exit(1); });
       return;
     }
-    const hidden = process.argv.includes('--hidden');
-    // started at sign-in: stay in the background if the add-in is being served
-    await createWindow({ show: !hidden });
-    serveAddin().then((served) => { if (hidden && !served) win?.show(); }).catch((error) => {
-      // never leave an invisible process with no way to quit: show the window with the reason
-      win?.show();
-      win?.webContents.send('notice', `PowerPoint add-in could not start: ${error.message}`);
-    });
+    const installed = await addin().isInstalled().catch(() => false);
+    // started with Windows: stay in the tray, no window, until someone opens it
+    if (!(process.argv.includes('--background') && installed)) await createWindow();
+    serveAddin()
+      .then((ok) => { if (process.env.CHARTCRAFT_DEBUG) process.stderr.write(`add-in server: ${ok ? 'running' : 'not set up'}\n`); })
+      .catch((error) => {
+        if (process.env.CHARTCRAFT_DEBUG) process.stderr.write(`add-in server failed: ${error.stack}\n`);
+        win?.webContents.send('notice', `PowerPoint add-in could not start: ${error.message}`);
+      });
     app.on('activate', () => { if (!win) createWindow(); });
+    // the first time the app is opened, offer to set up PowerPoint right away
+    const flag = path.join(app.getPath('userData'), 'setup-offered');
+    const offered = await stat(flag).then(() => true, () => false);
+    if (shouldOfferSetup({ installed, offered, env: process.env, smoke: smokeAt >= 0 })) {
+      await writeFile(flag, new Date().toISOString());
+      setTimeout(() => installAddin().catch(() => {}), 1200);
+    }
   });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin' && !addinServer) app.quit(); });
 }

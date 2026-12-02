@@ -1,7 +1,7 @@
 {
   "name": "chart-craft",
   "productName": "Chart Craft",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Consulting-grade charts (waterfall, Mekko, Gantt, CAGR and difference arrows) exported as editable PowerPoint shapes.",
   "author": "Chart Craft",
   "license": "UNLICENSED",
@@ -42,9 +42,9 @@
     },
     "nsis": {
       "include": "build/installer.nsh",
-      "oneClick": false,
+      "oneClick": true,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
+      "runAfterFinish": true,
       "artifactName": "Chart-Craft-${version}-win-${arch}-setup.${ext}"
     },
     "portable": {

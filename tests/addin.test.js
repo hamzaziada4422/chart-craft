@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createProject, createChart } from '../src/core/project.js';
 import { exportPptx } from '../src/core/export/pptx.js';
-import { drawOnSlide, inspectSlide, followShape, treeChildren } from '../src/core/export/inject.js';
+import { drawOnSlide, inspectSlide, followShape, treeChildren, withoutEmptyPlaceholders, freeFrame, coversArea, sideBySide, placeholderFrame } from '../src/core/export/inject.js';
 import { createHost, fromBase64, toBase64 } from '../src/addin/ppt.js';
 import { addElement } from '../src/core/export/inject.js';
 import { ELEMENTS } from '../src/core/export/elements.js';
@@ -528,4 +528,78 @@ test('manifest asks for PowerPointApi 1.8 and carries the app version', () => {
   assert.match(xml, /<Set Name="PowerPointApi" MinVersion="1\.8"\/>/);
   const version = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
   assert.ok(xml.includes(`<Version>${version}.0</Version>`), 'manifest version follows package.json');
+});
+
+test('empty placeholders under a new chart are removed, titles and filled boxes stay', () => {
+  const sp = (name, ph, text, box) => `<p:sp><p:nvSpPr><p:cNvPr id="${name.length}" name="${name}"/><p:cNvSpPr/><p:nvPr><p:ph ${ph}/></p:nvPr></p:nvSpPr><p:spPr>${box ? `<a:xfrm><a:off x="${box[0] * 12700}" y="${box[1] * 12700}"/><a:ext cx="${box[2] * 12700}" cy="${box[3] * 12700}"/></a:xfrm>` : ''}</p:spPr><p:txBody><a:bodyPr/><a:p>${text ? `<a:r><a:t>${text}</a:t></a:r>` : ''}</a:p></p:txBody></p:sp>`;
+  const xml = `<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree><p:nvGrpSpPr/><p:grpSpPr/>`
+    + sp('Title', 'type="title"', '', [50, 20, 800, 60])
+    + sp('Empty body', 'idx="1"', '', [50, 100, 860, 400])
+    + sp('Inherited body', 'idx="2"', '', null)
+    + sp('Typed body', 'type="body" idx="3"', 'Keep me', [50, 100, 860, 400])
+    + sp('Far away', 'idx="4"', '', [0, 500, 100, 30])
+    + `</p:spTree></p:cSld></p:sld>`;
+  const out = withoutEmptyPlaceholders(xml, { x: 100, y: 120, w: 700, h: 360 });
+  assert.ok(out.includes('name="Title"'));
+  assert.ok(!out.includes('Empty body'));
+  assert.ok(!out.includes('Inherited body'));
+  assert.ok(out.includes('Keep me'));
+  assert.ok(out.includes('Far away'));
+  assertWellFormed(out);
+});
+
+test('a single shape aligns to the slide edges, like PowerPoint\'s own Align', () => {
+  const one = [{ left: 100, top: 50, width: 200, height: 100 }];
+  const slide = { width: 960, height: 540 };
+  assert.equal(arrange(one, 'align_left', slide)[0].left, 0);
+  assert.equal(arrange(one, 'align_right', slide)[0].left, 760);
+  assert.equal(arrange(one, 'align_center', slide)[0].left, 380);
+  assert.equal(arrange(one, 'align_top', slide)[0].top, 0);
+  assert.equal(arrange(one, 'align_bottom', slide)[0].top, 440);
+  assert.equal(arrange(one, 'align_middle', slide)[0].top, 220);
+  assert.throws(() => arrange(one, 'align_left'), /slide size/);
+  assert.throws(() => arrange(one, 'distribute_h', slide), /at least 3/);
+});
+
+test('a new chart goes beside the existing ones, not on top of them', () => {
+  const area = { x: 40, y: 100, w: 880, h: 380 };
+  assert.deepEqual(freeFrame(area, []), area);
+  const left = { x: 40, y: 100, w: 880 / 2 - 6, h: 380 };
+  const next = freeFrame(area, [left]);
+  assert.ok(next.x >= left.x + left.w && next.x + next.w <= area.x + area.w + 0.01);
+  assert.equal(freeFrame(area, [{ x: 480, y: 100, w: 440, h: 380 }]).x, area.x, 'uses the free left half');
+  const crowded = freeFrame(area, [area, { x: 0, y: 0, w: 960, h: 540 }]);
+  assert.ok(crowded.x > area.x && crowded.w < area.w, 'cascades when there is no free half');
+});
+
+test('a chart that fills the slide makes room for a second one', async () => {
+  const fake = await createFakePowerPoint([await userSlide()]);
+  const host = createHost(fake);
+  const first = await host.insertCharts([{ chart: createChart('stacked'), style: {} }]);
+  const second = await host.insertCharts([{ chart: createChart('pie'), style: {} }]);
+  const charts = (await inspectSlide(fake.slides[0].bytes)).charts;
+  assert.equal(charts.length, 2);
+  const [a, b] = charts.map((c) => c.box).sort((p, q) => p.x - q.x);
+  assert.ok(a.x + a.w <= b.x + 1, 'side by side, not overlapping');
+  assert.equal(coversArea(a, { x: a.x, y: a.y, w: a.w, h: a.h }), true);
+  assert.equal(sideBySide({ x: 0, y: 0, w: 100, h: 50 }, 10)[1].x, 55);
+  assert.ok(first.chartId && second.chartId);
+});
+
+test('a new chart takes the rectangle of an empty content placeholder, from the slide or its layout', async () => {
+  const empty = await userSlide();
+  assert.equal(await placeholderFrame(empty), null, 'a slide with only a title has no placeholder to fill');
+  const zip = await unpack(empty);
+  const slide = textOf(zip, 'ppt/slides/slide1.xml');
+  const ph = (attrs, box) => `<p:sp><p:nvSpPr><p:cNvPr id="90" name="Content"/><p:cNvSpPr/><p:nvPr><p:ph ${attrs}/></p:nvPr></p:nvSpPr><p:spPr>${box ? `<a:xfrm><a:off x="${40 * 12700}" y="${120 * 12700}"/><a:ext cx="${700 * 12700}" cy="${300 * 12700}"/></a:xfrm>` : ''}</p:spPr><p:txBody><a:bodyPr/><a:p/></p:txBody></p:sp>`;
+  const withPh = (xml) => new Map([...zip].map(([n, d]) => [n, n === 'ppt/slides/slide1.xml' ? new TextEncoder().encode(xml) : d]));
+  const pack = (files) => createZip([...files].map(([name, data]) => ({ name, data })));
+  const own = await placeholderFrame(await pack(withPh(slide.replace('</p:spTree>', `${ph('idx="1"', true)}</p:spTree>`))));
+  assert.deepEqual(own, { x: 40, y: 120, w: 700, h: 300 });
+  // no position on the slide: it comes from the layout's placeholder with the same index
+  const files = withPh(slide.replace('</p:spTree>', `${ph('idx="1"', false)}</p:spTree>`));
+  const layoutName = [...files.keys()].find((n) => /^ppt\/slideLayouts\/slideLayout\d+\.xml$/.test(n));
+  const layout = new TextDecoder().decode(files.get(layoutName));
+  files.set(layoutName, new TextEncoder().encode(layout.replace('</p:spTree>', `${ph('idx="1"', true)}</p:spTree>`)));
+  assert.deepEqual(await placeholderFrame(await pack(files)), { x: 40, y: 120, w: 700, h: 300 });
 });

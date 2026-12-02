@@ -269,6 +269,7 @@ export async function drawOnSlide(bytes, request) {
 
   if (old) xml = xml.slice(0, old.range.start) + group.xml + xml.slice(old.range.end);
   else {
+    xml = withoutEmptyPlaceholders(xml, payload.drawn);
     const { end } = treeChildren(xml);
     // extension lists must stay the last child of the tree
     const ext = treeChildren(xml).children.find((c) => c.name === 'p:extLst');
@@ -281,6 +282,36 @@ export async function drawOnSlide(bytes, request) {
   files.set(relsName, rels);
   files.set('[Content_Types].xml', types);
   return { bytes: await createZip([...files].map(([name, data]) => ({ name, data }))), shapeName, payload };
+}
+
+
+const CONTENT_PLACEHOLDER = /^(?:body|obj|chart|tbl|dgm|media|clipArt|pic)$/;
+
+/**
+ * Empty "Click to add text" boxes under a new chart swallow its clicks and show their
+ * icons through it, so the ones the chart covers go. Titles and anything with text stay.
+ */
+export function withoutEmptyPlaceholders(xml, area) {
+  const { children } = treeChildren(xml);
+  let out = xml;
+  for (const child of [...children].reverse()) {
+    if (child.name !== 'p:sp') continue;
+    const shape = out.slice(child.start, child.end);
+    const ph = shape.match(/<p:ph\b([^>]*)\/?>/);
+    if (!ph || /<a:t>[^<]*\S/.test(shape)) continue;
+    const type = ph[1].match(/\btype="([^"]+)"/)?.[1];
+    if (type && !CONTENT_PLACEHOLDER.test(type)) continue;
+    const o = shape.match(/<a:off\s+x="(-?\d+)"\s+y="(-?\d+)"/);
+    const e = shape.match(/<a:ext\s+cx="(\d+)"\s+cy="(\d+)"/);
+    if (o && e) {
+      const box = { x: o[1] / EMU, y: o[2] / EMU, w: e[1] / EMU, h: e[2] / EMU };
+      const w = Math.min(box.x + box.w, area.x + area.w) - Math.max(box.x, area.x);
+      const h = Math.min(box.y + box.h, area.y + area.h) - Math.max(box.y, area.y);
+      if (w <= 0 || h <= 0 || (w * h) / (box.w * box.h) < 0.25) continue;
+    }
+    out = out.slice(0, child.start) + out.slice(child.end);
+  }
+  return out;
 }
 
 /** Add one ribbon element to the slide, centred unless `at` gives its top-left corner. */
@@ -306,4 +337,86 @@ export async function addElement(bytes, key, at) {
   files.set(info.slide, xml);
   const shapeName = /name="([^"]*)"/.exec(shape)[1];
   return { bytes: await createZip([...files].map(([name, data]) => ({ name, data }))), shapeName, shapeId: String(first) };
+}
+
+const overlap = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 1 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 1;
+
+/**
+ * Room for a new chart that does not cover the ones already on the slide: the whole area if
+ * it is free, otherwise the half beside them (or above/below), otherwise the area cascaded.
+ */
+export function freeFrame(area, taken) {
+  const boxes = taken.filter(Boolean);
+  if (!boxes.some((b) => overlap(area, b))) return area;
+  const gap = 12;
+  const halves = [
+    { x: area.x + area.w / 2 + gap / 2, y: area.y, w: area.w / 2 - gap / 2, h: area.h },
+    { x: area.x, y: area.y, w: area.w / 2 - gap / 2, h: area.h },
+    { x: area.x, y: area.y + area.h / 2 + gap / 2, w: area.w, h: area.h / 2 - gap / 2 },
+    { x: area.x, y: area.y, w: area.w, h: area.h / 2 - gap / 2 },
+  ];
+  const free = halves.find((half) => !boxes.some((b) => overlap(half, b)));
+  if (free) return free;
+  const step = 24 * boxes.length;
+  return { ...area, x: area.x + step, y: area.y + step, w: area.w - step, h: area.h - step };
+}
+
+/** Does an existing chart take up (nearly) all of the area a new one would go in? */
+export function coversArea(box, area) {
+  if (!box) return false;
+  const w = Math.min(box.x + box.w, area.x + area.w) - Math.max(box.x, area.x);
+  const h = Math.min(box.y + box.h, area.y + area.h) - Math.max(box.y, area.y);
+  return w > 0 && h > 0 && (w * h) / (area.w * area.h) > 0.7;
+}
+
+/** Left and right halves of an area, for a chart that makes room for a new one. */
+export function sideBySide(area, gap = 12) {
+  const w = (area.w - gap) / 2;
+  return [{ ...area, w }, { ...area, x: area.x + w + gap, w }];
+}
+
+const xfrmOf = (shape) => {
+  const o = shape.match(/<a:off\s+x="(-?\d+)"\s+y="(-?\d+)"/);
+  const e = shape.match(/<a:ext\s+cx="(\d+)"\s+cy="(\d+)"/);
+  return o && e ? { x: o[1] / EMU, y: o[2] / EMU, w: e[1] / EMU, h: e[2] / EMU } : null;
+};
+
+/** The placeholder in a layout or master that a slide placeholder inherits its position from. */
+function inheritedFrame(xml, ph) {
+  const idx = ph.match(/\bidx="(\d+)"/)?.[1];
+  const type = ph.match(/\btype="([^"]+)"/)?.[1];
+  for (const child of treeChildren(xml).children) {
+    if (child.name !== 'p:sp') continue;
+    const shape = xml.slice(child.start, child.end);
+    const mine = shape.match(/<p:ph\b([^>]*)\/?>/)?.[1];
+    if (mine == null) continue;
+    const sameIdx = idx != null && mine.match(/\bidx="(\d+)"/)?.[1] === idx;
+    const sameType = idx == null && type && mine.match(/\btype="([^"]+)"/)?.[1] === type;
+    if ((sameIdx || sameType) && xfrmOf(shape)) return xfrmOf(shape);
+  }
+  return null;
+}
+
+/**
+ * Where an empty content placeholder ("Click to add text") sits on the slide, so a new chart can take
+ * its place exactly like think-cell does. The largest one wins; null if the slide has none.
+ */
+export async function placeholderFrame(bytes) {
+  const files = await unpack(bytes);
+  const info = describe(files);
+  const xml = text(files, info.slide);
+  const layout = [...relationships(files, info.slide).values()].find((r) => r.type === 'slideLayout')?.target;
+  const master = layout && [...relationships(files, layout).values()].find((r) => r.type === 'slideMaster')?.target;
+  let best = null;
+  for (const child of treeChildren(xml).children) {
+    if (child.name !== 'p:sp') continue;
+    const shape = xml.slice(child.start, child.end);
+    const ph = shape.match(/<p:ph\b([^>]*)\/?>/)?.[1];
+    if (ph == null || /<a:t>[^<]*\S/.test(shape)) continue;
+    const type = ph.match(/\btype="([^"]+)"/)?.[1];
+    if (type && !CONTENT_PLACEHOLDER.test(type)) continue;
+    const frame = xfrmOf(shape) || (layout && inheritedFrame(text(files, layout), ph)) || (master && inheritedFrame(text(files, master), ph));
+    if (frame && frame.w >= 120 && frame.h >= 80 && (!best || frame.w * frame.h > best.w * best.h)) best = frame;
+  }
+  return best;
 }

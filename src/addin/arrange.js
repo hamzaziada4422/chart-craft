@@ -14,14 +14,16 @@ export const ARRANGE = {
 /** boxes: [{left, top, width, height}] in selection order; returns new boxes. */
 export function arrange(boxes, op, slide) {
   const out = boxes.map((b) => ({ left: b.left, top: b.top, width: b.width, height: b.height }));
-  const alone = op.startsWith('slide_') || op.startsWith('scale_');
+  // one shape aligns to the slide, as PowerPoint's own Align does
+  const toSlide = op.startsWith('align_') && out.length === 1;
+  const alone = op.startsWith('slide_') || op.startsWith('scale_') || toSlide;
   const need = alone ? 1 : op.startsWith('distribute') ? 3 : 2;
   if (out.length < need) throw new Error(`Select at least ${need} shape${need > 1 ? 's' : ''} first.`);
-  if (op.startsWith('slide_') && !slide) throw new Error('The slide size is not available.');
-  const left = Math.min(...out.map((b) => b.left));
-  const top = Math.min(...out.map((b) => b.top));
-  const right = Math.max(...out.map((b) => b.left + b.width));
-  const bottom = Math.max(...out.map((b) => b.top + b.height));
+  if ((op.startsWith('slide_') || toSlide) && !slide) throw new Error('The slide size is not available.');
+  const left = toSlide ? 0 : Math.min(...out.map((b) => b.left));
+  const top = toSlide ? 0 : Math.min(...out.map((b) => b.top));
+  const right = toSlide ? slide.width : Math.max(...out.map((b) => b.left + b.width));
+  const bottom = toSlide ? slide.height : Math.max(...out.map((b) => b.top + b.height));
   const spread = (pos, size, start, end) => {
     const order = out.map((_, i) => i).sort((a, b) => out[a][pos] - out[b][pos]);
     const gap = (end - start - out.reduce((s, b) => s + b[size], 0)) / (out.length - 1);

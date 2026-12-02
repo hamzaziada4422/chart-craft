@@ -57,6 +57,8 @@ const script = `(async () => {
     && document.querySelector('#grid input[data-r="1"][data-c="1"]').value === '444';
   await pane.runCommand('element_harvey50');
   checks.ribbonElement = /name="Harvey ball/.test(new TextDecoder().decode(await readZip(fake.slides[0].bytes).get('ppt/slides/slide1.xml')()));
+  // the ribbon's Library button must come back at once: its file picker needs a click inside the pane
+  checks.ribbonLibraryDoesNotBlock = await Promise.race([pane.runCommand('open_library').then(() => true), wait(2000).then(() => false)]);
   // drag the head of the CAGR arrow onto the third column in the preview
   const { renderSlide } = await import('/src/core/project.js');
   const { state, select, currentChart } = await import('/src/renderer/state.js');

@@ -42,6 +42,7 @@ export function shapeFacts(groupSource) {
         const attrs = child(spPr, 'xfrm')?.attrs || {};
         out.set(mark.index, {
           flip: [attrs.flipH === '1', attrs.flipV === '1'],
+          rot: Number(attrs.rot || 0) / 60000,
           box: off && ext ? [off.attrs.x / EMU, off.attrs.y / EMU, ext.attrs.cx / EMU, ext.attrs.cy / EMU].map((v) => Math.round(v * 100) / 100) : null,
           text,
           fill: color ? `${color.name === 'schemeClr' ? 'scheme:' : ''}${color.attrs.val}` : '',
@@ -54,39 +55,53 @@ export function shapeFacts(groupSource) {
   return out;
 }
 
-/** Tail and head of a line from its box and flip flags: [x1, y1, x2, y2]. */
-function ends({ box, flip = [] }) {
+/**
+ * Tail and head of a line: [x1, y1, x2, y2]. PowerPoint may store a line that points left and up as a
+ * half-turn rotation instead of two flips, so flips and rotation are both applied, about the box's centre.
+ */
+function ends({ box, flip = [], rot = 0 }) {
   if (!box) return null;
   const [x, y, w, h] = box;
-  return [flip[0] ? x + w : x, flip[1] ? y + h : y, flip[0] ? x : x + w, flip[1] ? y : y + h];
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  let points = [[x, y], [x + w, y + h]].map(([px, py]) => [flip[0] ? 2 * cx - px : px, flip[1] ? 2 * cy - py : py]);
+  if (rot) {
+    const a = (rot * Math.PI) / 180;
+    points = points.map(([px, py]) => [cx + (px - cx) * Math.cos(a) - (py - cy) * Math.sin(a), cy + (px - cx) * Math.sin(a) + (py - cy) * Math.cos(a)]);
+  }
+  return [...points[0], ...points[1]].map((v) => Math.round(v * 100) / 100);
 }
 
 /** An arrow dragged on the slide: reattach its ends to the columns they now touch. */
-function movedArrow(chart, annotation, before, after) {
+function movedArrow(chart, annotation, before, after, only = null) {
   const project = { style: {}, slides: [{ charts: [chart] }] };
   const anchors = renderSlide(project, 0).anchors[chart.id];
   if (!anchors) return false;
   let changed = false;
+  let snappedBack = false;
   const along = anchors.horizontal ? 1 : 0;
-  for (const [end, k] of [['tail', 0], ['head', 2]]) {
+  for (const [end, k] of only || [['tail', 0], ['head', 2]]) {
     if (Math.hypot(after[k] - before[k], after[k + 1] - before[k + 1]) <= 3) continue;
     // a difference arrow sitting in the side lane only slides sideways
-    const level = annotation.type === 'diff';
+    const level = annotation.type === 'diff' && annotation.kind !== 'top';
     const target = targetAt(anchors, after[k], after[k + 1], { level, slack: 2 });
     const patch = retarget(annotation, end, target);
     if (patch && Object.entries(patch).some(([key, value]) => JSON.stringify(annotation[key]) !== JSON.stringify(value))) {
       Object.assign(annotation, patch);
       changed = true;
+    } else {
+      // dropped where no column is, or back on its own column: redraw so the arrow snaps back into place
+      snappedBack = true;
     }
   }
-  if (!changed && annotation.type === 'diff') {
+  if (!changed && !only && annotation.type === 'diff') {
     const shift = ((after[along] - before[along]) + (after[along + 2] - before[along + 2])) / 2;
     if (Math.abs(shift) > 3) {
       annotation.offset = Math.round(((annotation.offset || 0) + shift) * 10) / 10;
       changed = true;
     }
   } else if (changed) delete annotation.offset;
-  return changed;
+  return changed || snappedBack;
 }
 
 /** The record kept with the chart: only items a person could meaningfully edit. */
@@ -99,7 +114,8 @@ export function describeParts(items, facts) {
     parts.push({
       i: index, t: item.t, ...(item.hit ? { h: item.hit } : {}), ...(item.labelKey ? { l: item.labelKey } : {}),
       b: f.box, ...(item.t === 'text' ? { s: f.text } : {}), ...(f.fill ? { f: f.fill } : {}),
-      ...(item.arrowEnd ? { a: 1, p: ends(f) } : {}),
+      ...(item.arrowEnd || item.anchorEnd ? { a: 1, p: ends(f) } : {}),
+      ...(item.anchorEnd ? { ae: item.anchorEnd, ak: item.anchorAt } : {}),
     });
   });
   return parts;
@@ -219,7 +235,9 @@ export function readEdits(payload, shapes) {
       const a = annotation(hit.id);
       const after = ends(now);
       if (a && after && after.some((v, k) => Math.abs(v - part.p[k]) > 3) && (a.type === 'cagr' || a.type === 'diff')) {
-        if (movedArrow(chart, a, part.p, after)) changes.push('Arrow moved');
+        // one piece of a bracket arrow stands for a single end of the arrow
+        const only = part.ae ? [[part.ae, part.ak]] : null;
+        if (movedArrow(chart, a, part.p, after, only)) changes.push('Arrow moved');
       }
     }
 
@@ -228,6 +246,19 @@ export function readEdits(payload, shapes) {
       const color = `#${now.fill.toUpperCase()}`;
       if (hit.kind === 'segment') { point(hit).color = color; changes.push('Colour changed'); }
       else if (hit.kind === 'annotation') { const a = annotation(hit.id); if (a) { a.color = color; changes.push('Colour changed'); } }
+    }
+
+    // ---- a column segment resized on the slide: its value follows (think-cell's drag handle) ----
+    if (part.t === 'rect' && hit.kind === 'segment' && now.box && part.b && ['stacked', 'clustered'].includes(chart.type)) {
+      const k = chart.orientation === 'h' ? 2 : 3;
+      if (part.b[k] > 0 && Math.abs(now.box[k] - part.b[k]) > 1.5) {
+        const cell = cellFor(chart, hit);
+        const stored = cell ? parseNumber(chart.sheet[cell[0]][cell[1]]) : null;
+        if (stored) {
+          chart.sheet[cell[0]][cell[1]] = String(Number((stored * now.box[k] / part.b[k]).toPrecision(4)));
+          changes.push('Value changed by resizing');
+        }
+      }
     }
 
     // ---- moved labels and notes ----
