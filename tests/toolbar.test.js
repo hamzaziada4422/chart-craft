@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { toolbarLayout, uiName, parseUiName, isUiName, TOOLBAR_BUTTONS, BUTTON_HEIGHT } from '../src/addin/toolbar.js';
-import { allCommands } from '../src/addin/commands.js';
+import { allCommands, ribbon } from '../src/addin/commands.js';
 import { parseShapeName } from '../src/core/export/readback.js';
 
 const slide = { width: 960, height: 540 };
@@ -70,4 +70,38 @@ test('a stacked chart offers an anchor on each column total and each lower segme
   assert.deepEqual(moved, { from: 2, to: 4 });
   Object.assign(chart.options.annotations[0], moved);
   assert.match(cagrLabel(renderSlide(project, 0).anchors[chart.id], chart.options.annotations[0]), /%/);
+});
+
+test('a CAGR arrow rises with the data and stays clear of the columns it passes over', () => {
+  for (const type of ['stacked', 'clustered']) {
+    const project = createProject(type);
+    const chart = project.slides[0].charts[0];
+    chart.options.annotations = [{ id: 'g', type: 'cagr', from: 0, to: 4 }];
+    const scene = renderSlide(project, 0).scene;
+    const arrow = scene.items.find((i) => i.t === 'line' && i.arrowEnd && i.hit?.id === 'g');
+    assert.ok(arrow, type);
+    // data grows from the first to the last column, so the arrow climbs (y shrinks) and is not a flat bracket
+    assert.ok(arrow.y2 < arrow.y1 - 5, `${type}: slanted upwards`);
+    assert.ok(arrow.x2 > arrow.x1);
+    // no column's top reaches the line
+    const anchors = renderSlide(project, 0).anchors[chart.id];
+    for (const ci of anchors.order) {
+      const t = (anchors.center(ci) - arrow.x1) / (arrow.x2 - arrow.x1);
+      const lineY = arrow.y1 + (arrow.y2 - arrow.y1) * t;
+      assert.ok(lineY < anchors.cats[ci].topPx, `${type}: arrow above column ${ci}`);
+    }
+  }
+});
+
+test('the Charts gallery lists think-cell\'s sixteen charts in its order and names, other types under More charts', () => {
+  const insert = ribbon().find((g) => g.id === 'Charts');
+  const charts = insert.controls.find((c) => c.id === 'Charts');
+  assert.deepEqual(charts.commands.map((c) => c.label), [
+    'Stacked Column/Bar', '100% Column/Bar', 'Clustered Column/Bar', 'Build-Up Waterfall', 'Build-Down Waterfall', 'Mekko (% Axis)',
+    'Combination', 'Line/Profile', 'Stacked Area', '100% Area', 'Mekko (Unit Axis)', 'Pie', 'Doughnut', 'Scatter', 'Bubble', 'Gantt/Timeline',
+  ]);
+  const more = insert.controls.find((c) => c.id === 'MoreCharts');
+  const all = [...charts.commands, ...more.commands].map((c) => c.id);
+  assert.equal(new Set(all).size, all.length, 'no chart appears twice');
+  assert.ok(all.includes('insert_stackedBar') && all.includes('insert_football'));
 });

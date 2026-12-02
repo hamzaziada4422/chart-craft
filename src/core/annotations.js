@@ -104,23 +104,29 @@ export function drawAnnotations(ctx, anchors) {
       const first = Math.min(order.indexOf(a.from), order.indexOf(a.to));
       const last = Math.max(order.indexOf(a.from), order.indexOf(a.to));
       const range = order.slice(first, last + 1);
-      // furthest data point (in the value direction) under the arrow
-      const reach = range.map((ci) => anchors.cats[ci].topPx).reduce((m, p) => (dir > 0 ? Math.max(m, p) : Math.min(m, p)));
-      const step = horizontal ? 56 : 30;
-      const px = reach + dir * (anchors.labelClearance + (horizontal ? 24 : 12) + level * step);
+      // a CAGR arrow rises (or falls) with the data: from just above the first column's label
+      // to just above the last one's, and clear of every column in between
+      const gap = horizontal ? 10 : 8;
+      const clear = (ci) => anchors.cats[ci].topPx + dir * (anchors.labelClearance + gap);
+      const ua = center(a.from);
+      const ub = center(a.to);
+      let va = clear(a.from);
+      let vb = clear(a.to);
+      let lift = 0;
+      for (const ci of range) {
+        const t = ub === ua ? 0 : (center(ci) - ua) / (ub - ua);
+        lift = Math.max(lift, (clear(ci) - (va + (vb - va) * t)) * dir);
+      }
+      lift += level * (horizontal ? 40 : 26);
+      va += dir * lift;
+      vb += dir * lift;
       level++;
       const color = a.color || style.lineColor;
       const hit = { kind: 'annotation', id: a.id };
-      const ua = center(a.from);
-      const ub = center(a.to);
-      for (const [u, ci] of [[ua, a.from], [ub, a.to]]) {
-        const tip = anchors.cats[ci].topPx + dir * anchors.labelClearance;
-        if ((px - tip) * dir > 3) lineUV(u, tip, u, px, { stroke: color, sw: 0.6, dash: [1.5, 2], hit });
-      }
-      const p0 = point(ua, px);
-      const p1 = point(ub, px);
-      scene.line(p0[0], p0[1], p1[0], p1[1], { stroke: color, sw: 1.25, arrowEnd: true, hit });
-      const mid = point((ua + ub) / 2, px);
+      const p0 = point(ua, va);
+      const p1 = point(ub, vb);
+      scene.line(p0[0], p0[1], p1[0], p1[1], { stroke: color, sw: 1.5, arrowEnd: true, hit });
+      const mid = point((ua + ub) / 2, (va + vb) / 2);
       const label = cagrLabel(anchors, a);
       bubble(scene, a, mid[0], mid[1], a.label ? a.label.replace('{value}', label) : label, color);
     }
