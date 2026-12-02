@@ -504,6 +504,7 @@ export function layoutCartesian(ctx) {
     for (const ci of order) {
       const cat = cats[ci];
       const slot = slots[ci];
+      const pulled = []; // labels that do not fit inside their segment
       for (const seg of cat.segments) {
         let u0 = slot.u0;
         let u1 = slot.u1;
@@ -547,7 +548,18 @@ export function layoutCartesian(ctx) {
               ? scene.text(end + off, (u0 + u1) / 2, text, { align: positive ? 'left' : 'right', hit })
               : scene.text((u0 + u1) / 2, end + off, text, { valign: positive ? 'bottom' : 'top', hit });
             movable(chart, key, item);
+          } else if (!placed && !horizontal && family === 'stack' && !lone) {
+            pulled.push({ text, key, hit, y: (box.y + box.y + box.h) / 2, x: box.x + box.w });
           }
+        }
+      }
+      // too-small segments keep their number: it moves beside the column on a short leader
+      if (pulled.length) {
+        const items = pulled.map((p) => ({ ...p, pos: p.y, size: lineHeight(size) }));
+        spread(items, plot.y, plot.y + plot.h);
+        for (const it of items) {
+          scene.line(it.x, it.y, it.x + 4, it.at, { sw: 0.5, stroke: style.lineColor });
+          movable(chart, it.key, scene.text(it.x + 6, it.at, it.text, { align: 'left', hit: it.hit }));
         }
       }
     }
@@ -716,8 +728,12 @@ export function layoutCartesian(ctx) {
   if (options.showCategoryLabels !== false) {
     const bottom = horizontal ? 0 : Math.max(plot.y + plot.h, val(min));
     let taken = -Infinity;
+    // when a single word is wider than its column, show every n-th category instead of overprinting
+    const longestWord = Math.max(0, ...cats.map((c) => Math.max(0, ...String(c.name).split(/\s+/).map((w) => textWidth(w, size)))));
+    const stride = !horizontal && !spaced && family !== 'mekko' ? Math.max(1, Math.ceil((longestWord + 6) / (uSpan / Math.max(1, model.n)))) : 1;
     for (const ci of order) {
       const cat = cats[ci];
+      if (stride > 1 && order.indexOf(ci) % stride) continue;
       if (spaced) {
         const half = (horizontal ? lineHeight(size) : textWidth(cat.name, size) + 4) / 2;
         const u = center(ci);
