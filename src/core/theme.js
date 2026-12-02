@@ -42,7 +42,7 @@ export function seriesColor(style, i) {
   const n = style.colors.length;
   const lap = Math.floor(Math.max(0, i) / n);
   const base = style.colors[((i % n) + n) % n];
-  return lap ? shade(base, -0.28 * Math.min(lap, 2)) : base;
+  return lap ? shade(base, -0.4 * Math.min(lap, 2)) : base;
 }
 
 const luminanceOf = (hex) => {

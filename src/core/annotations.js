@@ -51,7 +51,7 @@ export function differenceLabel(anchors, a) {
   const d = difference(from, to, mode);
   if (d == null) return 'n/a';
   if (mode === 'abs') {
-    if (percentChart) return `${d > 0 ? '+' : ''}${(d * 100).toFixed(a.decimals ?? 0)} pp`;
+    if (percentChart || (a.from.value == null && anchors.isPercentSeries?.(a.from.series ?? null))) return `${d > 0 ? '+' : ''}${(d * 100).toFixed(a.decimals ?? (percentChart ? 0 : 1))} pp`;
     return anchors.fmt(d, { plusSign: true, ...(a.decimals != null ? { decimals: a.decimals } : {}) });
   }
   return formatPercent(d, a.decimals ?? 0, true);

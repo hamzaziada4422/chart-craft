@@ -467,6 +467,7 @@ export function layoutCartesian(ctx) {
       }
       return { ...c, top, topPx };
     }),
+    isPercentSeries: (si) => si != null && Boolean(model.data.series[si]?.percent),
     labelClearance: horizontal ? 36 : labelHead + (family === 'mekko' ? lineHeight(size) : 0),
     total(ci, si) {
       const c = cats[ci];

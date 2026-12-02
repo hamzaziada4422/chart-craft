@@ -17,6 +17,7 @@ export function parseNumber(raw) {
   if (!s || /^-+$/.test(s)) return null;
   if (/^(19|20)\d\d-$/.test(s)) return null; // a year header such as "2024-", not minus 2024
   s = s.replace(CURRENCY_CODE, '').replace(/[$€£¥\s '’]/g, '');
+  s = s.replace(/^\(([^()]*)\)(%|[a-z]{1,7})$/i, '($1$2)'); // "(0.8)m" is the same as "(0.8m)"
   let negative = false;
   if (/^\(.*\)$/.test(s)) {
     negative = true;
