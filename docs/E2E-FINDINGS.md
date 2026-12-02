@@ -72,3 +72,10 @@ quit PowerPoint fully; closing the pane is not enough. (This is why I restarted 
   (no mouse events or custom UI on the slide); the grey-area strip is the closest substitute. Real PowerPoint also adds undo steps for the strip's shapes.
 - **Undo** is unchanged: redraws still swap the slide (3 undo steps). Patching shapes in place was judged too risky for lines and custom paths.
 - **Mac loading** is unchanged: developer add-ins must be clicked once per PowerPoint start.
+
+## Round 3: anchors for CAGR and difference arrows
+
+Select a CAGR or difference arrow (or add one from the strip) and **anchor dots** appear on every column total and on every lower segment of stacked columns (or line points). The strip shows
+**Start / End / % / Figure / Done** (% and Figure only for difference arrows). Pick Start or End, click a dot, and the arrow is re-anchored and its figure recalculated.
+Observed in PowerPoint: CAGR end moved from 2025 to 2024 gave +52.2% (matches (282/80)^(1/3)-1); a new difference arrow defaulted to 2024 to 2025 (-45%), Figure showed -128, moving its start to 2022 gave +60.
+Done (or deselecting) removes the dots. Dots are on the slide only while editing; do not present with an arrow still selected.

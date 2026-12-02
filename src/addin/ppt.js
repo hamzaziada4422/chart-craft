@@ -6,7 +6,7 @@ import { arrange, switchDecimals } from './arrange.js';
 import { formatShape, TEXT_ACTIONS, ORDER } from './format.js';
 import { exportPptx } from '../core/export/pptx.js';
 import { readEdits, parseShapeName } from '../core/export/readback.js';
-import { isUiName, parseUiName, toolbarLayout, uiName } from './toolbar.js';
+import { isUiName, parseUiName, toolbarLayout, uiName, anchorName, ANCHOR_SIZE, TOOLBAR_BUTTONS } from './toolbar.js';
 
 export const toBase64 = (bytes) => {
   let binary = '';
@@ -184,7 +184,7 @@ export function createHost({ PowerPoint, Office }) {
         const pressed = shapes.items.map((s) => parseUiName(s.name)).find(Boolean);
         if (pressed) {
           const found = (await inspectSlide(await exportSlide(context, slideId, { keepUi: true }))).charts.find((c) => c.payload.chart.id === pressed.chartId);
-          return found ? { slideId, shapeId: found.shapeId, payload: found.payload, part: null, ui: pressed.action } : null;
+          return found ? { slideId, shapeId: found.shapeId, payload: found.payload, part: null, ui: pressed } : null;
         }
         const tags = shapes.items.map((s) => {
           const tag = s.tags.getItemOrNullObject(TAG);
@@ -206,8 +206,11 @@ export function createHost({ PowerPoint, Office }) {
       });
     },
 
-    /** Show the button strip under a chart. `shapeId` is the chart's group. */
-    showToolbar({ slideId, shapeId, chartId }) {
+    /**
+     * Show the button strip below the slide, and optionally anchor dots on the chart.
+     * `shapeId` is the chart's group; `force` rebuilds even if the same shapes are there.
+     */
+    showToolbar({ slideId, shapeId, chartId, buttons = TOOLBAR_BUTTONS, anchors = [], force = false }) {
       need();
       return serial(async (context) => {
         const slide = context.presentation.slides.getItem(slideId);
@@ -215,12 +218,13 @@ export function createHost({ PowerPoint, Office }) {
         group.load('left,top,width,height');
         slide.shapes.load('items/name');
         await context.sync();
+        const wanted = [...buttons.map((b) => uiName(b.action, chartId)), ...anchors.map((_, i) => anchorName(i, chartId))].sort().join('|');
         const mine = slide.shapes.items.filter((s) => isUiName(s.name));
         // already there for this chart: leave it alone, so selecting again costs nothing
-        if (mine.length && mine.every((s) => parseUiName(s.name)?.chartId === chartId)) return true;
+        if (!force && mine.length && mine.map((s) => s.name).sort().join('|') === wanted) return true;
         mine.forEach((s) => s.delete());
         slideSize ||= await inspectSlide(await exportSlide(context, slideId, { keepUi: true }));
-        const placed = toolbarLayout({ left: group.left, top: group.top, width: group.width, height: group.height }, slideSize);
+        const placed = toolbarLayout({ left: group.left, top: group.top, width: group.width, height: group.height }, slideSize, buttons);
         for (const b of placed) {
           const shape = slide.shapes.addGeometricShape(PowerPoint.GeometricShapeType.roundRectangle, { left: b.left, top: b.top, width: b.width, height: b.height });
           shape.name = uiName(b.action, chartId);
@@ -234,6 +238,14 @@ export function createHost({ PowerPoint, Office }) {
           frame.textRange.font.color = '#FFFFFF';
           frame.textRange.paragraphFormat.horizontalAlignment = 'Center';
         }
+        // anchor dots sit on the chart, so they are visible while arrows are being moved
+        anchors.forEach((p, i) => {
+          const dot = slide.shapes.addGeometricShape(PowerPoint.GeometricShapeType.ellipse, { left: p.x - ANCHOR_SIZE / 2, top: p.y - ANCHOR_SIZE / 2, width: ANCHOR_SIZE, height: ANCHOR_SIZE });
+          dot.name = anchorName(i, chartId);
+          dot.fill.setSolidColor('#F28C28');
+          dot.lineFormat.color = '#FFFFFF';
+          dot.lineFormat.weight = 1;
+        });
         await context.sync();
         return true;
       });

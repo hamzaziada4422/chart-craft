@@ -16,14 +16,31 @@ export const TOOLBAR_BUTTONS = [
 export const BUTTON_HEIGHT = 18;
 export const BUTTON_GAP = 3;
 
+/** Buttons while an arrow's ends are being moved. `end` is the end that the next anchor click moves. */
+export const anchorButtons = ({ end, diff, mode }) => [
+  { action: 'tail', label: `${end === 'tail' ? '● ' : ''}Start`, width: 44 },
+  { action: 'head', label: `${end === 'head' ? '● ' : ''}End`, width: 38 },
+  ...(diff ? [
+    { action: 'pct', label: `${mode !== 'abs' ? '● ' : ''}%`, width: 32 },
+    { action: 'fig', label: `${mode === 'abs' ? '● ' : ''}Figure`, width: 46 },
+  ] : []),
+  { action: 'done', label: 'Done', width: 34 },
+];
+
+const EXTRA_ACTIONS = ['tail', 'head', 'pct', 'fig', 'done'];
+
 export const uiName = (action, chartId) => `${UI_PREFIX}·${action}·${chartId}`;
+export const anchorName = (index, chartId) => `${UI_PREFIX}·anchor:${index}·${chartId}`;
 export const isUiName = (name) => typeof name === 'string' && name.startsWith(`${UI_PREFIX}·`);
 
 export function parseUiName(name) {
   if (!isUiName(name)) return null;
   const [, action, ...rest] = name.split('·');
   const chartId = rest.join('·');
-  return TOOLBAR_BUTTONS.some((b) => b.action === action) && chartId ? { action, chartId } : null;
+  if (!chartId) return null;
+  const anchor = /^anchor:(\d+)$/.exec(action);
+  if (anchor) return { action: 'anchor', index: Number(anchor[1]), chartId };
+  return TOOLBAR_BUTTONS.some((b) => b.action === action) || EXTRA_ACTIONS.includes(action) ? { action, chartId } : null;
 }
 
 /**
@@ -31,13 +48,15 @@ export function parseUiName(name) {
  * left edge. Shapes outside the slide are never shown in a slide show, printed or exported,
  * even if the chart is still selected at that moment. All in points.
  */
-export function toolbarLayout(box, slide) {
-  const total = TOOLBAR_BUTTONS.reduce((s, b) => s + b.width, 0) + BUTTON_GAP * (TOOLBAR_BUTTONS.length - 1);
+export function toolbarLayout(box, slide, buttons = TOOLBAR_BUTTONS) {
+  const total = buttons.reduce((s, b) => s + b.width, 0) + BUTTON_GAP * (buttons.length - 1);
   const top = slide.height + 6;
   let left = Math.max(0, Math.min(box.left, slide.width - total));
-  return TOOLBAR_BUTTONS.map((b) => {
+  return buttons.map((b) => {
     const placed = { ...b, left, top, height: BUTTON_HEIGHT };
     left += b.width + BUTTON_GAP;
     return placed;
   });
 }
+
+export const ANCHOR_SIZE = 10;
