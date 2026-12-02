@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createProject, createChart } from '../src/core/project.js';
 import { exportPptx } from '../src/core/export/pptx.js';
-import { drawOnSlide, inspectSlide, followShape, treeChildren, withoutEmptyPlaceholders } from '../src/core/export/inject.js';
+import { drawOnSlide, inspectSlide, followShape, treeChildren, withoutEmptyPlaceholders, freeFrame, coversArea, sideBySide } from '../src/core/export/inject.js';
 import { createHost, fromBase64, toBase64 } from '../src/addin/ppt.js';
 import { addElement } from '../src/core/export/inject.js';
 import { ELEMENTS } from '../src/core/export/elements.js';
@@ -545,4 +545,29 @@ test('a single shape aligns to the slide edges, like PowerPoint\'s own Align', (
   assert.equal(arrange(one, 'align_middle', slide)[0].top, 220);
   assert.throws(() => arrange(one, 'align_left'), /slide size/);
   assert.throws(() => arrange(one, 'distribute_h', slide), /at least 3/);
+});
+
+test('a new chart goes beside the existing ones, not on top of them', () => {
+  const area = { x: 40, y: 100, w: 880, h: 380 };
+  assert.deepEqual(freeFrame(area, []), area);
+  const left = { x: 40, y: 100, w: 880 / 2 - 6, h: 380 };
+  const next = freeFrame(area, [left]);
+  assert.ok(next.x >= left.x + left.w && next.x + next.w <= area.x + area.w + 0.01);
+  assert.equal(freeFrame(area, [{ x: 480, y: 100, w: 440, h: 380 }]).x, area.x, 'uses the free left half');
+  const crowded = freeFrame(area, [area, { x: 0, y: 0, w: 960, h: 540 }]);
+  assert.ok(crowded.x > area.x && crowded.w < area.w, 'cascades when there is no free half');
+});
+
+test('a chart that fills the slide makes room for a second one', async () => {
+  const fake = await createFakePowerPoint([await userSlide()]);
+  const host = createHost(fake);
+  const first = await host.insertCharts([{ chart: createChart('stacked'), style: {} }]);
+  const second = await host.insertCharts([{ chart: createChart('pie'), style: {} }]);
+  const charts = (await inspectSlide(fake.slides[0].bytes)).charts;
+  assert.equal(charts.length, 2);
+  const [a, b] = charts.map((c) => c.box).sort((p, q) => p.x - q.x);
+  assert.ok(a.x + a.w <= b.x + 1, 'side by side, not overlapping');
+  assert.equal(coversArea(a, { x: a.x, y: a.y, w: a.w, h: a.h }), true);
+  assert.equal(sideBySide({ x: 0, y: 0, w: 100, h: 50 }, 10)[1].x, 55);
+  assert.ok(first.chartId && second.chartId);
 });

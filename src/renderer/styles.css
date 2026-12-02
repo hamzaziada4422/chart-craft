@@ -159,3 +159,9 @@ body.addin .row { grid-template-columns: 100px 1fr; }
 
 .end-handle { position: absolute; width: 13px; height: 13px; margin: -7px 0 0 -7px; border-radius: 50%; background: #fff; border: 2px solid #1f5a8f; cursor: grab; touch-action: none; z-index: 3; }
 .drop-target { position: absolute; background: rgba(245, 158, 11, .18); outline: 1.5px dashed #f59e0b; pointer-events: none; }
+
+/* narrow task pane: wrap the datasheet buttons and let dialogs use the whole width */
+body.addin .sheet-bar { flex-wrap: wrap; overflow-x: visible; row-gap: 4px; }
+body.addin #sheet-hint { margin-left: 0; white-space: normal; padding-left: 0; flex-basis: 100%; }
+body.addin dialog { width: calc(100vw - 16px); max-width: none; box-sizing: border-box; padding: 10px; }
+body.addin dialog .results { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }

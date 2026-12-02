@@ -55,3 +55,20 @@ quit PowerPoint fully; closing the pane is not enough. (This is why I restarted 
 - Put new charts into an empty content placeholder's rectangle (instead of the full slide) and avoid overlapping existing charts.
 - Group redraw and slide swap into one undo step is **not** possible; a possible mitigation is to redraw shapes in place instead of replacing the slide.
 - Out of reach in Office JS: mouse events on the slide, floating toolbar, right-click menu.
+
+## Round 2: editing on the slide, and the leftovers
+
+- **On-slide edit strip**: select a chart (or any part of it) and a strip of buttons appears in the grey area just below the
+  slide, under the chart: **Data, Excel, CAGR, Diff, Avg, Text**. They are ordinary shapes named `CCUI·action·chartId`, placed
+  *outside* the slide, so they are never shown in a slide show, printed or exported; they are removed when the chart is
+  deselected and before any redraw. Observed: CAGR button added +17.8%; the strip returned afterwards.
+- **Edit in Excel** (strip button and pane button): the running Chart Craft app writes the numbers to an .xlsx, opens it in the
+  default spreadsheet app, and the pane takes the numbers back whenever the file is saved. Observed: Excel opened; I emulated the save
+  by writing a changed workbook (Hardware 2021: 42 to 70); the slide chart, total, CAGR (+8.3%) and datasheet followed within seconds.
+  Real clicks inside Excel were not driven.
+- **Overlap fixed**: a new chart goes in free space; if the first chart fills the slide it moves to the left half and the new one takes the right half (observed).
+- **Narrow pane**: datasheet buttons wrap and dialogs use the full width (observed).
+- **Not possible in Office JS** and so still the case: a hover icon at the chart's corner, a floating toolbar on the slide itself and a right-click menu
+  (no mouse events or custom UI on the slide); the grey-area strip is the closest substitute. Real PowerPoint also adds undo steps for the strip's shapes.
+- **Undo** is unchanged: redraws still swap the slide (3 undo steps). Patching shapes in place was judged too risky for lines and custom paths.
+- **Mac loading** is unchanged: developer add-ins must be clicked once per PowerPoint start.

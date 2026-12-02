@@ -107,7 +107,7 @@ export function manifestXml(port = PORT) {
 }
 
 /** Static files for the task pane, reachable only from this computer. */
-export async function startServer(root, credentials, port = PORT) {
+export async function startServer(root, credentials, port = PORT, services = {}) {
   const handler = async (request, response) => {
     const reply = (code, body = '', type = 'text/plain') => {
       response.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
@@ -115,13 +115,37 @@ export async function startServer(root, credentials, port = PORT) {
     };
     // refusing other host names blocks DNS-rebinding requests from web pages
     if (!/^localhost(:\d+)?$/i.test(request.headers.host || '')) return reply(403, 'Forbidden');
-    if (!['GET', 'HEAD'].includes(request.method)) return reply(405, 'Method not allowed');
     let pathname;
+    let query;
     try {
-      pathname = decodeURIComponent(new URL(request.url, 'https://localhost').pathname);
+      const url = new URL(request.url, 'https://localhost');
+      pathname = decodeURIComponent(url.pathname);
+      query = url.searchParams;
     } catch {
       return reply(400, 'Bad request');
     }
+    if (pathname.startsWith('/api/excel/') && services.excel) {
+      // a custom header cannot be sent by a plain cross-site form or image request
+      if (request.headers['x-chartcraft'] !== '1') return reply(403, 'Forbidden');
+      const json = (code, value) => reply(code, JSON.stringify(value), 'application/json');
+      try {
+        if (pathname === '/api/excel/start' && request.method === 'POST') {
+          const chunks = [];
+          let size = 0;
+          for await (const chunk of request) {
+            size += chunk.length;
+            if (size > 2e6) return reply(413, 'Too large');
+            chunks.push(chunk);
+          }
+          return json(200, await services.excel.start(JSON.parse(Buffer.concat(chunks).toString('utf8'))));
+        }
+        if (pathname === '/api/excel/poll' && request.method === 'GET') return json(200, await services.excel.poll(query.get('id') || ''));
+      } catch (error) {
+        return json(400, { error: error.message });
+      }
+      return reply(404, 'Not found');
+    }
+    if (!['GET', 'HEAD'].includes(request.method)) return reply(405, 'Method not allowed');
     const file = path.normalize(path.join(root, pathname));
     const allowed = ['addin', 'core', 'renderer'].some((dir) => file.startsWith(path.join(root, dir) + path.sep));
     if (!allowed || !TYPES[path.extname(file)]) return reply(404, 'Not found');

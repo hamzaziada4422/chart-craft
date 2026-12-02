@@ -1,10 +1,12 @@
 // The PowerPoint task pane and ribbon commands (one shared runtime).
 // Selecting a chart on a slide loads its datasheet here; edits redraw it in place.
 
-import { createHost } from './ppt.js';
+import { createHost, fromBase64 } from './ppt.js';
 import { allCommands, elementFor, INSERT_PREFIX } from './commands.js';
 import { cellFor } from '../core/export/readback.js';
-import { state, replaceProject, subscribe, currentChart, select } from '../renderer/state.js';
+import { readXlsx, sliceRange } from '../core/import/xlsx.js';
+import { normalizeSheet } from '../core/data.js';
+import { state, replaceProject, subscribe, currentChart, select, mutate } from '../renderer/state.js';
 import { createProject, createChart, uid } from '../core/project.js';
 import { $, status } from '../renderer/dom.js';
 import { setDropHandler, showLibrary } from '../renderer/library.js';
@@ -15,6 +17,7 @@ let link = null; // {slideId, shapeId, chartId} of the chart being edited
 let applied = ''; // what the slide currently shows
 let timer = null;
 let busy = 0;
+let toolbarOn = null; // {slideId, shapeId} of the chart that has the on-slide buttons
 
 function getHost() {
   if (!window.Office || !window.PowerPoint) throw new Error('Open this pane inside PowerPoint to draw on slides.');
@@ -125,9 +128,26 @@ function point(part) {
 
 let following = false;
 let again = false;
+let pressed = null; // the on-slide button that was just pressed
+let acting = false;
 
-/** React to the selection on the slide. */
+/** React to the selection on the slide, then to any on-slide button that was pressed. */
 async function follow() {
+  await followSelection();
+  if (!pressed || acting) return;
+  const action = pressed;
+  pressed = null;
+  acting = true;
+  try {
+    await runButton(action);
+  } catch (error) {
+    report(error);
+  } finally {
+    acting = false;
+  }
+}
+
+async function followSelection() {
   if (busy || following) { again = following; return; }
   following = true;
   try {
@@ -142,7 +162,11 @@ async function follow() {
       if (changed) { again = true; return; }
     }
     if (same) link.settled = false;
-    if (!found) return;
+    if (!found) {
+      if (toolbarOn) { const gone = toolbarOn; toolbarOn = null; await getHost().hideToolbar(gone.slideId).catch(() => {}); }
+      return;
+    }
+    pressed = found.ui || null;
     if (!same) {
       if (dirty()) await apply();
       edit(found.payload.chart, found.payload.style, { slideId: found.slideId, shapeId: found.shapeId, chartId: found.payload.chart.id });
@@ -154,10 +178,59 @@ async function follow() {
       if (!found.part && await applyEdits(link, { keepSelection: false })) return;
     }
     if (found.part) point(found.part);
+    if (!found.ui) {
+      toolbarOn = { slideId: found.slideId, shapeId: found.shapeId };
+      await getHost().showToolbar({ ...toolbarOn, chartId: found.payload.chart.id }).catch((e) => setNote(`toolbar: ${e.message}`));
+    }
   } finally {
     following = false;
     if (again) { again = false; setTimeout(() => follow().catch((e) => setNote(`selection error: ${e.message}`)), 0); }
   }
+}
+
+/** A button of the strip under a selected chart. */
+async function runButton(action) {
+  const where = toolbarOn || (link && { slideId: link.slideId, shapeId: link.shapeId });
+  if (action === 'data') {
+    await window.Office?.addin?.showAsTaskpane?.();
+    status('Edit the numbers in the datasheet; the slide follows');
+    document.querySelector('#grid input')?.focus();
+  } else if (action === 'excel') {
+    await openInExcel();
+  } else {
+    await runCommand(action);
+  }
+  // the chart was deselected by pressing the button: select it again, which brings the strip back
+  if (link?.shapeId && !busy) await getHost().selectShape({ slideId: link.slideId, shapeId: link.shapeId ?? where?.shapeId }).catch(() => {});
+}
+
+const apiHeaders = { 'x-chartcraft': '1', 'content-type': 'application/json' };
+const watching = new Map(); // chart id -> interval
+
+/** Open the chart's numbers in a spreadsheet app and take them back whenever the file is saved. */
+export async function openInExcel() {
+  const chart = currentChart();
+  if (!chart) throw new Error('Select a chart first.');
+  const reply = await fetch('/api/excel/start', { method: 'POST', headers: apiHeaders, body: JSON.stringify({ id: chart.id, name: chart.title || chart.type, rows: normalizeSheet(chart.sheet) }) })
+    .catch(() => { throw new Error('Open the Chart Craft app (and keep it running) to edit in Excel.'); });
+  const body = await reply.json().catch(() => ({}));
+  if (!reply.ok) throw new Error(body.error || 'Could not open Excel.');
+  status('Opened in Excel. Save the workbook and the chart on the slide follows.');
+  clearInterval(watching.get(chart.id));
+  const id = chart.id;
+  watching.set(id, setInterval(async () => {
+    try {
+      const poll = await (await fetch(`/api/excel/poll?id=${encodeURIComponent(id)}`, { headers: apiHeaders })).json();
+      if (!poll.open) { clearInterval(watching.get(id)); watching.delete(id); return; }
+      if (!poll.changed || currentChart()?.id !== id) return;
+      const [first] = await readXlsx(fromBase64(poll.data));
+      const data = normalizeSheet(sliceRange(first.rows, ''));
+      mutate(() => { currentChart().sheet = data; });
+      status('Took the numbers saved in Excel');
+    } catch (error) {
+      status(`Excel: ${error.message}`, true);
+    }
+  }, 1500));
 }
 
 /** Ribbon buttons. */
@@ -242,6 +315,7 @@ const paneCommands = {
   },
   'ppt-library': () => showLibrary(),
   'ppt-sync': () => runCommand('apply_slide_edits'),
+  'ppt-excel': openInExcel,
 };
 
 document.addEventListener('click', (event) => {
@@ -298,5 +372,5 @@ window.Office?.onReady((info) => {
   follow().catch(() => {});
 });
 
-window.chartCraftPane = { runCommand, apply, follow, link: () => link };
+window.chartCraftPane = { runCommand, apply, follow, openInExcel, link: () => link };
 show();
