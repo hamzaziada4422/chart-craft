@@ -294,6 +294,9 @@ export function createAddin({ dir, platform = process.platform, home = os.homedi
         for (const name of names) await rm(file(name), { force: true });
         await this.install();
       } catch (error) {
+        // a certificate that was trusted before the failure must not be left behind
+        const fresh = (await readFile(file('thumbprint'), 'utf8').catch(() => '')).trim();
+        if (platform === 'win32' && /^[0-9a-f]{40}$/i.test(fresh) && fresh !== oldThumbprint.trim()) await exec('certutil.exe', ['-user', '-delstore', 'Root', fresh]).catch(() => {});
         for (const name of names) {
           if (saved[name]) await writeFile(file(name), saved[name]);
           else await rm(file(name), { force: true });

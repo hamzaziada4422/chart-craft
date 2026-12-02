@@ -65,12 +65,12 @@ export async function insert(chart, style = state.project.style) {
   status('Chart added. Edit the datasheet to change it.');
 }
 
-async function apply() {
+async function apply({ keepSelection = false } = {}) {
   clearTimeout(timer);
   if (!dirty()) return;
   const sent = snapshot();
   const chart = JSON.parse(JSON.stringify(currentChart()));
-  const placed = await working('Updating the slide…', () => getHost().updateChart({ ...link, chart, style: state.project.style, useTheme: useTheme() }));
+  const placed = await working('Updating the slide…', () => getHost().updateChart({ ...link, chart, style: state.project.style, useTheme: useTheme(), keepSelection }));
   if (link?.chartId !== placed.chartId) return; // another chart was selected meanwhile
   link = placed;
   applied = sent;
@@ -100,6 +100,11 @@ function report(error) {
 
 /** Redraw a chart from what was changed on its slide. Returns true if it was. */
 async function applyEdits(target, { keepSelection = true } = {}) {
+  // unsent pane edits go first: updateChart folds the slide's own edits in without losing them
+  if (link && link.chartId === target.chartId && dirty()) {
+    await apply({ keepSelection });
+    return true;
+  }
   const result = await working('Reading the slide…', () => getHost().applySlideEdits(target, { keepSelection }));
   if (!result) return false;
   if (!link || link.chartId === target.chartId) edit(result.chart, result.style, result);
@@ -153,7 +158,12 @@ async function followNow() {
     if (same) link.settled = false;
     if (!found) return;
     if (!same) {
-      if (dirty()) await apply();
+      if (dirty()) {
+        // send the pending edits without moving the user's selection, then read the selection again
+        await apply({ keepSelection: true });
+        again = true;
+        return;
+      }
       edit(found.payload.chart, found.payload.style, { slideId: found.slideId, shapeId: found.shapeId, chartId: found.payload.chart.id });
       $('#use-theme').checked = Boolean(found.payload.useTheme);
       applied = snapshot();

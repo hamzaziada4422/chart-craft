@@ -141,7 +141,7 @@ export function createHost({ PowerPoint, Office }) {
         let area = target || defaultSlideFrame(width, height);
         if (!target && info.charts.length) {
           // a new chart never lands exactly on top of an existing one: cascade it down and to the right
-          const step = Math.min(24 * info.charts.length, 72);
+          const step = 24 * (1 + (info.charts.length - 1) % 3);
           area = { x: area.x + step, y: area.y + step, w: area.w - step, h: area.h - step };
         }
         const columns = Math.ceil(Math.sqrt(items.length));
@@ -213,7 +213,7 @@ export function createHost({ PowerPoint, Office }) {
     },
 
     /** Redraw a chart where it is, keeping the rest of the slide. */
-    updateChart({ slideId, shapeId, chart, style, useTheme }) {
+    updateChart({ slideId, shapeId, chart, style, useTheme, keepSelection = false }) {
       need();
       return serial(async (context) => {
         const at = await locate(context, slideId, chart.id);
@@ -246,7 +246,7 @@ export function createHost({ PowerPoint, Office }) {
           chart = { ...folded.chart, ...chart, options, sheet };
         }
         const result = await drawOnSlide(bytes, { chart, style, useTheme, shapeId: String(shapeId ?? '').split('#')[0] });
-        const placed = await commit(context, at, result.bytes, result.shapeName);
+        const placed = await commit(context, at, result.bytes, result.shapeName, { keepSelection });
         return { ...placed, chartId: chart.id, chart: result.payload.chart };
       });
     },

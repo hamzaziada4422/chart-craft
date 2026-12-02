@@ -32,11 +32,18 @@ let addinServer = null;
 let tray = null;
 const addin = () => createAddin({ dir: path.join(app.getPath('userData'), 'powerpoint') });
 
-async function serveAddin() {
+let serving = null;
+function serveAddin() {
+  // one start at a time: a second call waits for the first instead of binding the port twice
+  serving = serving || serveAddinNow().finally(() => { serving = null; });
+  return serving;
+}
+
+async function serveAddinNow() {
   if (addinServer) return true;
   const credentials = await addin().credentials();
   if (!credentials) return false;
-  if (await addin().refresh()) win?.webContents.send('notice', 'The PowerPoint ribbon was updated. Quit and reopen PowerPoint.');
+  if (await addin().refresh().catch(() => false)) win?.webContents.send('notice', 'The PowerPoint ribbon was updated. Quit and reopen PowerPoint.');
   addinServer = await startServer(SRC, credentials);
   keepRunning();
   startWithSystem(true);
@@ -55,7 +62,10 @@ function startWithSystem(enabled) {
   } catch { /* a managed computer may forbid login items; the add-in still works while the app is open */ }
 }
 
+let renewAsked = false;
 async function renewIfExpiring() {
+  if (renewAsked) return; // ask once per run, also after a failed renewal
+  renewAsked = true;
   const days = await addin().daysLeft();
   if (days == null || days > 30) return;
   const choice = await message({
