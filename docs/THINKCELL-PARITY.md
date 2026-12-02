@@ -33,3 +33,11 @@ think-cell's floating menus and tooltips are native windows over the slide; Offi
 (Excel, Data, CAGR, Difference, Average, Text, Delete) above a clicked chart, drawn as temporary shapes. Observed in PowerPoint: they appear on click.
 Drops are applied automatically: resizing a segment (Services 2022 17 to 33) changed its value, and dragging a CAGR arrow head onto 2024 changed it to +17.3%.
 Caveats: the buttons are shapes, so print with nothing selected; leftovers saved in a file are removed when the add-in loads; slide-show clean-up was not tested.
+
+## Round 5: how think-cell previews an arrow drag, and what Chart Craft does instead
+Observed on think-cell's own chart (`docs/e2e/34`): select a CAGR arrow and anchor glyphs show on both ends with a tooltip (Begin / End / Time span). While dragging an end,
+the arrow redraws live to the column under the cursor (blue ghost, anchor glyph on the target, old anchor ringed red) and the label recalculates only on release.
+Office JS gives no mouse events, so a live drag preview is impossible. Chart Craft shows the same information after one click: click an orange dot and the dot turns green, a blue dotted ghost
+line and the new figure appear on the slide and in the pane; click the same dot again to place it, or another dot to try it (`docs/e2e/31-32`).
+Two change-arrow kinds, as think-cell has: **Change from the top** (anchors on column tops only) and **Level change** (anchors on every segment level) (`docs/e2e/33`).
+The pane now says what is selected and what to do next, shows a visual chart gallery when nothing is selected, and lists a chart's arrows with Move ends / Show as % or figure / Remove (`docs/e2e/29-30`).

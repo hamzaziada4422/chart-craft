@@ -6,12 +6,15 @@ import { allCommands, elementFor, INSERT_PREFIX } from './commands.js';
 import { cellFor, parseShapeName } from '../core/export/readback.js';
 import { readXlsx, sliceRange } from '../core/import/xlsx.js';
 import { normalizeSheet } from '../core/data.js';
-import { renderCard } from './card.js';
+import { renderCard, cardModel } from './card.js';
+import { guideModel, renderGuide } from './guide.js';
+import { resolveStyle } from '../core/theme.js';
 import { changeType } from '../renderer/actions.js';
 import { state, replaceProject, subscribe, currentChart, select, mutate } from '../renderer/state.js';
 import { createProject, createChart, uid, renderSlide } from '../core/project.js';
-import { anchorPoints, retarget } from '../core/targets.js';
-import { anchorButtons } from './toolbar.js';
+import { retarget } from '../core/targets.js';
+import { visibleAnchors, previewAnchor } from './preview.js';
+import { anchorButtons, ghostPoints } from './toolbar.js';
 import { $, status } from '../renderer/dom.js';
 import { setDropHandler, showLibrary } from '../renderer/library.js';
 import '../renderer/app.js';
@@ -21,6 +24,8 @@ let link = null; // {slideId, shapeId, chartId} of the chart being edited
 let applied = ''; // what the slide currently shows
 let timer = null;
 let busy = 0;
+let lastTiming = '';
+let onSlide = false; // is a Chart Craft chart (or part of one) selected on the slide right now
 let session = null; // {chartId, annoId, end}: an arrow whose ends are being moved
 let forceToolbar = false;
 let partWatch = null;
@@ -44,13 +49,21 @@ const setNote = (text) => { note = text; show(); };
 
 function show() {
   const label = $('#ppt-state');
-  label.textContent = (link ? (dirty() ? 'Editing a chart · changes not on the slide yet' : 'Editing the chart on your slide') : 'New chart · not on a slide yet') + (note ? ` · ${note}` : '');
+  label.textContent = link ? `${dirty() ? 'Chart changed here · the slide will update in a moment' : 'The slide is up to date'}${lastTiming ? ` · ${lastTiming}` : ''}` : '';
+  label.title = note; // what the last selection check found, for diagnosis only
   $('[data-ppt="ppt-apply"]').disabled = !link || !dirty() || busy > 0;
+  const chart = currentChart();
+  const item = state.selection[0];
+  const selected = link && chart && item?.kind ? cardModel(chart, state.selection, resolveStyle(state.project.style))?.title : null;
+  const active = Boolean(link) && onSlide;
+  renderGuide($('#guide'), guideModel({ linked: active, chart, selected: active ? selected : null, session: active && session ? { ...session, preview: pending?.annoId === session.annoId ? pending.text : null } : null }), guideAction);
+  renderCard($('#sel-card'), { hide: !active });
 }
 
 /** Put a chart into the editor. `where` links it to a shape on a slide. */
 function edit(chart, style, where) {
   link = where;
+  onSlide = Boolean(where); // a chart that was just drawn or redrawn is selected on its slide
   replaceProject({ style, slides: [{ title: '', subtitle: '', source: '', charts: [chart] }] });
   applied = snapshot();
   show();
@@ -60,7 +73,13 @@ async function working(message, job) {
   busy++;
   status(message);
   try {
+    const started = performance.now();
     const result = await job();
+    try {
+      const detail = host?.timings?.();
+      const secs = (performance.now() - started) / 1000;
+      if (secs > 1) lastTiming = `${message.replace('…', '')} took ${secs.toFixed(1)} s${detail ? ` (${detail})` : ''}`;
+    } catch { /* timing is only a diagnostic */ }
     // a redrawn slide has a new id: keep pointing at the chart we are editing
     if (link && result?.previous && link.slideId === result.previous) link = { ...link, slideId: result.slideId };
     return result;
@@ -195,11 +214,15 @@ async function followSelection() {
     if (same) link.settled = false;
     if (!found) {
       session = null;
+      pending = null;
+      onSlide = false;
       watchPart(null);
+      show();
       if (toolbarOn) { const gone = toolbarOn; toolbarOn = null; await getHost().hideToolbar(gone.slideId).catch(() => {}); }
       return;
     }
     pressed = found.ui || null;
+    if (!onSlide) { onSlide = true; show(); }
     if (!same) {
       if (dirty()) await apply();
       edit(found.payload.chart, found.payload.style, { slideId: found.slideId, shapeId: found.shapeId, chartId: found.payload.chart.id });
@@ -227,10 +250,12 @@ async function followSelection() {
 const annotationById = (id) => currentChart()?.options?.annotations?.find((a) => a.id === id) || null;
 
 function startSession(arrow) {
-  if (!session || session.annoId !== arrow.id) session = { chartId: currentChart().id, annoId: arrow.id, end: 'head' };
+  if (!session || session.annoId !== arrow.id) { session = { chartId: currentChart().id, annoId: arrow.id, end: 'head' }; pending = null; }
 }
 
-const anchorsNow = () => anchorPoints(renderSlide(state.project, 0).anchors?.[currentChart().id]);
+const anchorsNow = (arrow) => visibleAnchors(currentChart(), state.project.style, arrow);
+
+let pending = null; // {index, annoId, end, change, text, line, label}: an anchor that is previewed, not placed yet
 
 /** The button strip, and while an arrow is being moved the anchor dots on the chart. */
 async function refreshToolbar(found) {
@@ -241,7 +266,8 @@ async function refreshToolbar(found) {
     ...toolbarOn, chartId: found.payload.chart.id, force: forceToolbar,
     ring: !moving,
     ...(moving ? { buttons: anchorButtons({ end: session.end, diff: arrow.type === 'diff', mode: arrow.mode }) } : {}),
-    anchors: moving ? anchorsNow() : [],
+    anchors: moving ? anchorsNow(arrow) : [],
+    ...(moving && pending && pending.annoId === arrow.id ? { ghost: { points: ghostPoints(pending.line), label: pending.label }, highlight: pending.index, force: true } : {}),
   };
   forceToolbar = false;
   await getHost().showToolbar(options).catch((e) => setNote(`toolbar: ${e.message}`));
@@ -263,6 +289,7 @@ async function runButton(ui) {
   const action = ui.action;
   const where = toolbarOn || (link && { slideId: link.slideId, shapeId: link.shapeId });
   if (session && (action === 'tail' || action === 'head')) {
+    pending = null;
     session.end = action;
     forceToolbar = true;
     status(`Click an orange anchor to move the ${action === 'tail' ? 'start' : 'end'} of the arrow`);
@@ -271,15 +298,27 @@ async function runButton(ui) {
     status(action === 'fig' ? 'Showing the change as a figure' : 'Showing the change as a percent');
   } else if (session && action === 'done') {
     session = null;
+    pending = null;
     forceToolbar = true;
   } else if (session && action === 'anchor') {
     const arrow = annotationById(session.annoId);
-    const spot = anchorsNow()[ui.index];
-    const change = arrow && spot && retarget(arrow, session.end, { cat: spot.cat, series: spot.series });
-    if (!change) status('The arrow is already anchored there');
-    else {
-      await changeAnnotation(session.annoId, change);
-      status(`Moved the ${session.end === 'tail' ? 'start' : 'end'}; the figures were recalculated`);
+    const spot = arrow && anchorsNow(arrow)[ui.index];
+    if (!spot) return;
+    if (pending && pending.index === ui.index && pending.annoId === arrow.id && pending.end === session.end) {
+      // second click on the same dot: place it
+      const placed = pending;
+      pending = null;
+      await changeAnnotation(session.annoId, placed.change);
+      status(`Placed. ${placed.text}`);
+    } else {
+      const found = previewAnchor({ chart: currentChart(), style: state.project.style, arrow, end: session.end, spot });
+      const preview = found && { ...found, index: ui.index, annoId: arrow.id, end: session.end };
+      if (!preview) { pending = null; status('The arrow is already anchored there'); }
+      else {
+        pending = preview;
+        forceToolbar = true;
+        status(`Preview: ${preview.text}. Click the same orange dot again to place it, or another dot to try that one.`);
+      }
     }
   } else if (action === 'delete') {
     const target = { slideId: link.slideId, shapeId: link.shapeId };
@@ -408,6 +447,44 @@ export async function runCommand(id) {
   status('Added to the chart');
 }
 
+/** Buttons of the guide: they do what the buttons on the slide do, in words. */
+async function guideAction(kind, payload) {
+  try {
+    if (busy > 0) { status('Still working on the slide: wait a moment, then try again', true); return; }
+    if (kind === 'insert') { await insert(createChart(payload), state.project.style); return; }
+    if (kind === 'act') {
+      if (payload === 'done') { session = null; forceToolbar = true; status('Done moving the arrow'); await refreshAfterSession(); return; }
+      await runButton({ action: payload });
+      return;
+    }
+    const arrow = annotationById(payload);
+    if (!arrow) throw new Error('That arrow is no longer on the chart.');
+    if (kind === 'arrow-move') {
+      startSession(arrow);
+      forceToolbar = true;
+      status('Choose Start or End under the slide, then click an orange dot');
+      await getHost().selectShape({ slideId: link.slideId, shapeId: link.shapeId });
+    } else if (kind === 'arrow-mode') {
+      await changeAnnotation(payload, { mode: arrow.mode === 'abs' ? 'rel' : 'abs' });
+    } else if (kind === 'arrow-remove') {
+      const chart = JSON.parse(JSON.stringify(currentChart()));
+      chart.options.annotations = chart.options.annotations.filter((a) => a.id !== payload);
+      await applyEdits(link);
+      const placed = await working('Updating the slide…', () => getHost().updateChart({ ...link, chart, style: state.project.style, useTheme: useTheme() }));
+      if (session?.annoId === payload) session = null;
+      edit(placed.chart, state.project.style, placed);
+      status('Arrow removed');
+    }
+  } catch (error) {
+    report(error);
+  }
+}
+
+async function refreshAfterSession() {
+  if (link?.shapeId) await getHost().selectShape({ slideId: link.slideId, shapeId: link.shapeId }).catch(() => {});
+  show();
+}
+
 const paneCommands = {
   'ppt-insert': () => insert({ ...JSON.parse(JSON.stringify(currentChart())), id: uid('c') }),
   'ppt-apply': apply,
@@ -446,7 +523,7 @@ setDropHandler(async (items) => {
 
 subscribe((change) => {
   queueMicrotask(show);
-  queueMicrotask(() => renderCard($('#sel-card')));
+
   if (!change.selectionOnly && autoUpdate() && link) setTimeout(() => { if (dirty()) schedule(); }, 0);
 });
 for (const id of ['#use-theme', '#auto-update']) $(id).addEventListener('change', () => { show(); if (dirty() && autoUpdate()) schedule(); });
@@ -479,10 +556,10 @@ window.Office?.onReady((info) => {
     const gone = toolbarOn;
     toolbarOn = null;
     session = null;
-    if (gone) getHost().hideToolbar(gone.slideId).catch(() => {});
+    try { if (gone) getHost().hideToolbar(gone.slideId).catch(() => {}); } catch { /* not inside PowerPoint */ }
   });
   // buttons saved into the file earlier must not stay on its slides
-  getHost().sweepToolbars().catch(() => {});
+  try { getHost().sweepToolbars().catch(() => {}); } catch { /* not inside PowerPoint */ }
   follow().catch(() => {});
 });
 

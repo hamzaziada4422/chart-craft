@@ -133,16 +133,18 @@ test('the selection card offers think-cell\'s label and segment choices for the 
 });
 
 import { readEdits, shapeFacts } from '../src/core/export/readback.js';
-import { ringLayout, RING_BUTTONS, RING_SIZE } from '../src/addin/toolbar.js';
+import { ringLayout, RING_BUTTONS, RING_HEIGHT } from '../src/addin/toolbar.js';
 
-test('round buttons sit above the chart, below it when there is no room, and inside the slide', () => {
+test('labelled buttons sit above the chart, below it when there is no room, and inside the slide', () => {
   const above = ringLayout({ left: 100, top: 200, width: 400, height: 250 }, slide);
   assert.equal(above.length, RING_BUTTONS.length);
-  assert.ok(above.every((b) => b.top === 200 - RING_SIZE - 4 && b.width === RING_SIZE));
+  assert.ok(above.every((b) => b.top === 200 - RING_HEIGHT - 4));
+  assert.ok(above.every((b, i) => i === 0 || b.left >= above[i - 1].left + above[i - 1].width), 'no overlap');
+  assert.ok(RING_BUTTONS.every((b) => b.label.length > 2 && b.tip), 'every button has a word and a description');
   const low = ringLayout({ left: 100, top: 5, width: 400, height: 250 }, slide);
   assert.ok(low[0].top > 250);
   const edge = ringLayout({ left: 950, top: 100, width: 10, height: 10 }, slide);
-  assert.ok(edge.at(-1).left + RING_SIZE <= slide.width);
+  assert.ok(edge.at(-1).left + edge.at(-1).width <= slide.width);
 });
 
 test('resizing a column segment on the slide changes its datasheet value in proportion', async () => {
@@ -167,4 +169,76 @@ test('resizing a column segment on the slide changes its datasheet value in prop
   // a horizontal bar resizes along its width instead
   const unchanged = readEdits(found.payload, found.shapes);
   assert.deepEqual(unchanged.changes, []);
+});
+
+import { guideModel } from '../src/addin/guide.js';
+
+test('the guide tells a newcomer what to do in each situation', () => {
+  const chart = createProject('stacked').slides[0].charts[0];
+  chart.options.annotations = [{ id: 'g', type: 'cagr', from: 0, to: 4 }, { id: 'd', type: 'diff', from: { cat: 3 }, to: { cat: 4 }, mode: 'abs' }];
+
+  const none = guideModel({ linked: false, chart: null, selected: null, session: null });
+  assert.match(none.headline, /No chart selected/);
+  assert.ok(none.gallery && none.actions.length === 0);
+  assert.match(none.hint, /Pick a chart type/);
+
+  const whole = guideModel({ linked: true, chart, selected: null, session: null });
+  assert.equal(whole.gallery, false);
+  assert.deepEqual(whole.actions.map((a) => a.id), ['excel', 'annotate_cagr', 'annotate_diff', 'annotate_level', 'annotate_mean', 'add_text', 'delete']);
+  assert.ok(whole.actions.every((a) => a.label.length > 6 && a.tip), 'every button is described in words');
+  assert.deepEqual(whole.arrows.map((a) => a.type), ['cagr', 'diff']);
+  assert.match(whole.arrows[0].label, /2021 to 2025/);
+  assert.match(whole.arrows[1].label, /2024 to 2025/);
+
+  assert.match(guideModel({ linked: true, chart, selected: 'Software · 2022', session: null }).headline, /Software · 2022/);
+
+  const moving = guideModel({ linked: true, chart, selected: null, session: { annoId: 'g', end: 'head' } });
+  assert.match(moving.headline, /Moving the growth arrow/);
+  assert.match(moving.hint, /orange dot/);
+  assert.deepEqual(moving.actions.map((a) => a.id), ['tail', 'head', 'done']);
+  assert.match(moving.actions[1].label, /^● Move the end/);
+  const diff = guideModel({ linked: true, chart, selected: null, session: { annoId: 'd', end: 'tail' } });
+  assert.deepEqual(diff.actions.map((a) => a.id), ['tail', 'head', 'pct', 'fig', 'done']);
+  assert.match(diff.actions[3].label, /^● Show as figure/);
+});
+
+import { visibleAnchors, previewAnchor, topsOnly } from '../src/addin/preview.js';
+import { ghostPoints } from '../src/addin/toolbar.js';
+import { elementFor } from '../src/addin/commands.js';
+
+test('change-from-the-top arrows offer only column tops; level changes offer every level', () => {
+  const project = createProject('stacked');
+  const chart = project.slides[0].charts[0];
+  const top = { id: 'a', ...elementFor('annotate_diff', chart) };
+  const level = { id: 'b', ...elementFor('annotate_level', chart) };
+  assert.equal(top.kind, 'top');
+  assert.equal(level.kind, 'level');
+  assert.equal(level.from.series, 0);
+  chart.options.annotations = [top, level];
+  const tops = visibleAnchors(chart, project.style, top);
+  const levels = visibleAnchors(chart, project.style, level);
+  assert.equal(tops.length, 5);
+  assert.ok(tops.every((p) => p.series === null));
+  assert.ok(levels.length > tops.length);
+  assert.ok(topsOnly({ type: 'cagr' }) && topsOnly(top) && !topsOnly(level));
+});
+
+test('previewing an anchor shows the new figure, the dotted line and the label place without changing the chart', () => {
+  const project = createProject('stacked');
+  const chart = project.slides[0].charts[0];
+  chart.options.annotations = [{ id: 'g', type: 'cagr', from: 0, to: 4 }];
+  const before = JSON.stringify(chart);
+  const arrow = chart.options.annotations[0];
+  const spots = visibleAnchors(chart, project.style, arrow);
+  const spot = spots.find((p) => p.cat === 3);
+  const preview = previewAnchor({ chart, style: project.style, arrow, end: 'head', spot });
+  assert.match(preview.text, /^\+17\.3%$/, preview.text);
+  assert.equal(preview.line.length, 4);
+  assert.ok(Number.isFinite(preview.label.x) && Number.isFinite(preview.label.y));
+  assert.equal(JSON.stringify(chart), before, 'previewing leaves the chart untouched');
+  assert.equal(previewAnchor({ chart, style: project.style, arrow, end: 'head', spot: spots.find((p) => p.cat === 4) }), null, 'already there');
+  const dots = ghostPoints(preview.line);
+  assert.ok(dots.length >= 5 && dots.length <= 29);
+  assert.deepEqual([dots[0].x, dots[0].y], [preview.line[0], preview.line[1]]);
+  assert.deepEqual([dots.at(-1).x, dots.at(-1).y], [preview.line[2], preview.line[3]]);
 });

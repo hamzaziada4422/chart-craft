@@ -46,7 +46,8 @@ export function cardModel(chart, selection, style) {
 let signature = '';
 
 /** Rebuild the card when the chart or selection changed (not on every keystroke elsewhere). */
-export function renderCard(container, { force = false } = {}) {
+export function renderCard(container, { force = false, hide = false } = {}) {
+  if (hide) { container.hidden = true; signature = ''; return; }
   const chart = currentChart();
   const key = `${chart?.id}|${chart?.type}|${JSON.stringify(state.selection[0] || null)}`;
   if (!force && key === signature) return;

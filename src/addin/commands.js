@@ -8,7 +8,8 @@ export const INSERT_PREFIX = 'insert_';
 
 export const ELEMENT_COMMANDS = [
   { id: 'annotate_cagr', label: 'CAGR arrow', tip: 'Compound annual growth between the first and last column.' },
-  { id: 'annotate_diff', label: 'Difference arrow', tip: 'Change between the last two columns.' },
+  { id: 'annotate_diff', label: 'Change from the top', tip: 'Change between the tops of two columns (their totals).' },
+  { id: 'annotate_level', label: 'Level change', tip: 'Change between two levels: any segment of a column, not only its top.' },
   { id: 'annotate_mean', label: 'Average line', tip: 'A line at the average of the column totals.' },
   { id: 'add_text', label: 'Text box', tip: 'A text box that travels with the chart.' },
   { id: 'add_harvey', label: 'Harvey ball', tip: 'A Harvey ball on the chart.' },
@@ -143,7 +144,7 @@ export function ribbon() {
 }
 
 /** The chart gallery in the order and with the names think-cell shows them. */
-const GALLERY = [
+export const GALLERY = [
   ['stacked', 'Stacked Column/Bar'], ['percent', '100% Column/Bar'], ['clustered', 'Clustered Column/Bar'],
   ['waterfall', 'Build-Up Waterfall'], ['waterfallDown', 'Build-Down Waterfall'], ['mekko', 'Mekko (% Axis)'],
   ['combo', 'Combination'], ['line', 'Line/Profile'], ['area', 'Stacked Area'], ['area100', '100% Area'],
@@ -164,7 +165,8 @@ export function elementFor(command, chart) {
   const columns = ['stacked', 'clustered', 'percent', 'combo', 'waterfall', 'line', 'area', 'area100', 'mekko', 'mekkoUnit'];
   switch (command) {
     case 'annotate_cagr': need(columns); return { type: 'cagr', from: 0, to: last };
-    case 'annotate_diff': need(columns); return { type: 'diff', from: { cat: Math.max(0, last - 1), ...series }, to: { cat: last, ...series }, mode: 'rel' };
+    case 'annotate_diff': need(columns); return { type: 'diff', kind: 'top', from: { cat: Math.max(0, last - 1), ...series }, to: { cat: last, ...series }, mode: 'rel' };
+    case 'annotate_level': need(columns); return { type: 'diff', kind: 'level', from: { cat: Math.max(0, last - 1), series: 0 }, to: { cat: last, series: 0 }, mode: 'rel' };
     case 'annotate_mean': need([...columns, 'football']); return { type: 'valueline', value: 'mean' };
     case 'add_text': return { type: 'text', text: 'Text', x: 0.4, y: 0.02, box: true };
     case 'add_harvey': return { type: 'harvey', x: 0.04, y: 0.06, fraction: 0.5, r: 11 };

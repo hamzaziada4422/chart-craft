@@ -9,28 +9,34 @@
 </head>
 <body class="addin">
   <div id="ppt-bar">
-    <div class="group">
-      <button data-ppt="ppt-insert" class="primary" title="Add this chart to the current slide">Insert on slide</button>
-      <button data-ppt="ppt-apply" title="Redraw the selected chart" disabled>Update</button>
-      <button data-ppt="ppt-sync" title="Use what you changed directly on the slide">Apply slide edits</button>
-      <button data-ppt="ppt-new" title="Start a new chart">New</button>
-      <button data-ppt="ppt-excel" title="Open this chart's numbers in Excel; saving the workbook updates the slide">Edit in Excel</button>
-      <button data-ppt="ppt-library" title="Charts from your own PowerPoint files">Library</button>
-    </div>
-    <div class="group">
-      <label><input type="checkbox" id="auto-update" checked> Update slide automatically</label>
-      <label><input type="checkbox" id="use-theme"> Use presentation theme</label>
-    </div>
-    <div class="group" id="type-row" role="group" aria-label="Chart type">
-      <button data-ppt="ppt-type" data-type="stacked" title="Stacked column">Stacked</button>
-      <button data-ppt="ppt-type" data-type="percent" title="100% column">100%</button>
-      <button data-ppt="ppt-type" data-type="clustered" title="Clustered column">Clustered</button>
-      <button data-ppt="ppt-type" data-type="area" title="Stacked area">Area</button>
-      <button data-ppt="ppt-type" data-type="area100" title="100% area">100% area</button>
-      <button data-ppt="ppt-type" data-type="line" title="Line">Line</button>
-      <button data-ppt="ppt-type" data-type="gantt" title="Gantt / timeline">Gantt</button>
-    </div>
+    <div id="ppt-message" role="alert" hidden></div>
+    <section id="guide" aria-live="polite"></section>
     <section id="sel-card" aria-label="Selected item" hidden></section>
+    <details id="more">
+      <summary>More options</summary>
+      <div class="group">
+        <button data-ppt="ppt-insert" title="Add a copy of the chart in this pane to the current slide">Add this chart to the slide</button>
+        <button data-ppt="ppt-apply" title="Redraw the selected chart now" disabled>Update slide now</button>
+        <button data-ppt="ppt-sync" title="Redraw the chart from numbers, names or colours you typed on the slide">Read changes from slide</button>
+        <button data-ppt="ppt-new" title="Start a fresh chart in this pane (nothing changes on the slide)">New blank chart</button>
+        <button data-ppt="ppt-library" title="Charts from your own PowerPoint files">Chart library</button>
+        <button data-ppt="ppt-excel" title="Open this chart's numbers in Excel; saving the workbook updates the slide">Edit in Excel</button>
+      </div>
+      <div class="group">
+        <label><input type="checkbox" id="auto-update" checked> Update the slide as I type</label>
+        <label><input type="checkbox" id="use-theme"> Use the presentation's colours and font</label>
+      </div>
+      <div class="group" id="type-row" role="group" aria-label="Change chart type">
+        <span class="hint">Change chart type:</span>
+        <button data-ppt="ppt-type" data-type="stacked" title="Stacked column">Stacked</button>
+        <button data-ppt="ppt-type" data-type="percent" title="100% column">100%</button>
+        <button data-ppt="ppt-type" data-type="clustered" title="Clustered column">Clustered</button>
+        <button data-ppt="ppt-type" data-type="area" title="Stacked area">Area</button>
+        <button data-ppt="ppt-type" data-type="area100" title="100% area">100% area</button>
+        <button data-ppt="ppt-type" data-type="line" title="Line">Line</button>
+        <button data-ppt="ppt-type" data-type="gantt" title="Gantt / timeline">Gantt</button>
+      </div>
+    </details>
     <div id="ppt-state" role="status"></div>
   </div>
   <header id="toolbar">

@@ -56,7 +56,7 @@ export function retarget(annotation, end, target) {
     const next = { from: annotation.from, to: annotation.to, [end === 'tail' ? 'from' : 'to']: target.cat };
     if (next.from === next.to) return null;
     if (next.from > next.to) [next.from, next.to] = [next.to, next.from];
-    return next;
+    return next.from === annotation.from && next.to === annotation.to ? null : next;
   }
   if (annotation.type !== 'diff') return null;
   // a reversed arrow points from "to" back to "from"

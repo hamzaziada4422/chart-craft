@@ -24,6 +24,15 @@ export function svgElement(markup) {
 
 let statusTimer = null;
 export function status(message, isError = false) {
+  // the PowerPoint pane shows messages in a bar at its top, where they cannot be missed
+  const bar = document.querySelector('#ppt-message');
+  if (bar) {
+    bar.textContent = message;
+    bar.classList.toggle('error', isError);
+    bar.hidden = !message;
+    clearTimeout(bar._timer);
+    bar._timer = setTimeout(() => { bar.hidden = true; }, isError ? 12000 : 5000);
+  }
   const el = $('#status');
   el.textContent = message;
   el.title = message;
