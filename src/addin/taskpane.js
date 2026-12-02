@@ -481,6 +481,8 @@ window.Office?.onReady((info) => {
     session = null;
     if (gone) getHost().hideToolbar(gone.slideId).catch(() => {});
   });
+  // buttons saved into the file earlier must not stay on its slides
+  getHost().sweepToolbars().catch(() => {});
   follow().catch(() => {});
 });
 

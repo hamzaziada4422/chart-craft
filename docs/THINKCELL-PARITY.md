@@ -27,3 +27,9 @@ does not auto-load developer add-ins. Anything above marked "Substitute" is the 
 1. Data Links / Slide Workbook equivalents.
 2. Label rotation and "convert to editable text" in the selection card.
 3. Image elements on the ribbon.
+
+## Round 4: click menu and drag
+think-cell's floating menus and tooltips are native windows over the slide; Office JS cannot create those. Chart Craft now shows round buttons
+(Excel, Data, CAGR, Difference, Average, Text, Delete) above a clicked chart, drawn as temporary shapes. Observed in PowerPoint: they appear on click.
+Drops are applied automatically: resizing a segment (Services 2022 17 to 33) changed its value, and dragging a CAGR arrow head onto 2024 changed it to +17.3%.
+Caveats: the buttons are shapes, so print with nothing selected; leftovers saved in a file are removed when the add-in loads; slide-show clean-up was not tested.

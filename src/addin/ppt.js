@@ -256,6 +256,19 @@ export function createHost({ PowerPoint, Office }) {
       });
     },
 
+    /** Remove leftover on-slide buttons from every slide, e.g. ones saved with the file by an older version. */
+    sweepToolbars() {
+      need();
+      return serial(async (context) => {
+        const slides = context.presentation.slides;
+        slides.load('items/id');
+        await context.sync();
+        let removed = 0;
+        for (const slide of slides.items) removed += await dropToolbar(context, slide.id);
+        return removed;
+      });
+    },
+
     /** Geometry of the first selected shape, to notice when it was dragged or resized. */
     selectionBox() {
       need();
