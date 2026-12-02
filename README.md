@@ -11,7 +11,7 @@ think-cell, and is not affiliated with or endorsed by think-cell.
 You need Microsoft 365 PowerPoint for the add-in. The app also works on its own.
 
 **Windows**
-1. From **Releases**, download `Chart-Craft-1.3.2-win-x64-setup.exe` and run it.
+1. From **Releases**, download `Chart-Craft-1.3.3-win-x64-setup.exe` and run it.
    If Windows warns you: **More info → Run anyway**.
 2. Open Chart Craft and press **Add to PowerPoint**. Choose **Set up**, then **Yes** on
    the Windows security warning about the `localhost` certificate.
@@ -46,8 +46,12 @@ accounts may block add-ins that did not come from the store.
   text boxes, arrows, Harvey balls, checkboxes, pictures.
 - **Edit on the slide (PowerPoint tab)**: click a chart and a row of round buttons appears above it (Excel, Data, CAGR,
   Difference, Average, Text, Delete); they are removed when you deselect or start a slide
-  show, so deselect before printing. Drag an arrow end, a label or the top of a column
-  segment and it is applied the moment you let go (a resized segment changes its value). Select a CAGR or difference arrow to get
+  show, so deselect before printing. Change-from-the-top arrows are drawn like think-cell's: an elbow beside the bars
+  with the figure on it. Click an arrow twice (chart, then arrow), drag one of its small green handles
+  onto another column or bar: it snaps to the nearest red ring and recalculates when you let go.
+  PowerPoint gives add-ins no feedback while the mouse is down, so there is no live preview of the landing
+  spot; click a red ring instead to preview the new figure and click it again to place it. A resized
+  column segment changes its value. Select a CAGR or difference arrow to get
   anchor dots on every column and segment: pick Start or End, click a dot, and the figure
   recalculates (difference arrows switch between % and a figure). The pane shows a card for
   the selected label or segment (value, labels as absolute or percentage, scale, decimals,
@@ -66,10 +70,10 @@ Download from the repository's **Releases** page (or build locally into `dist/`)
 
 | Platform | File |
 | --- | --- |
-| Mac with Apple silicon | `Chart-Craft-1.3.2-mac-arm64.dmg` |
-| Intel Mac | `Chart-Craft-1.3.2-mac-x64.dmg` |
-| Windows installer | `Chart-Craft-1.3.2-win-x64-setup.exe` |
-| Windows, no install | `Chart-Craft-1.3.2-win-x64-portable.exe` |
+| Mac with Apple silicon | `Chart-Craft-1.3.3-mac-arm64.dmg` |
+| Intel Mac | `Chart-Craft-1.3.3-mac-x64.dmg` |
+| Windows installer | `Chart-Craft-1.3.3-win-x64-setup.exe` |
+| Windows, no install | `Chart-Craft-1.3.3-win-x64-portable.exe` |
 
 The builds are **not signed with a paid developer certificate**.
 

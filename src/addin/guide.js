@@ -65,7 +65,7 @@ export function guideModel({ linked, chart, selected, session }) {
   }
   return {
     headline: 'Chart on your slide',
-    hint: 'Click a column, label or arrow on the slide to edit it. To move an arrow: click it twice (the first click selects the chart, the second the arrow), then drag one end onto another column: red rings show where it can land and the new figure is previewed. The buttons above the chart add arrows and notes.',
+    hint: 'Click a column, label or arrow on the slide to edit it. To move an arrow: click it twice (the first click selects the chart, the second the arrow), then drag one of its two small green handles onto another column (red rings show where it can land; it snaps to the nearest and the figure recalculates when you let go). The buttons above the chart add arrows and notes.',
     gallery: false, actions, arrows,
   };
 }

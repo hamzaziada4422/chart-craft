@@ -41,3 +41,11 @@ Office JS gives no mouse events, so a live drag preview is impossible. Chart Cra
 line and the new figure appear on the slide and in the pane; click the same dot again to place it, or another dot to try it (`docs/e2e/31-32`).
 Two change-arrow kinds, as think-cell has: **Change from the top** (anchors on column tops only) and **Level change** (anchors on every segment level) (`docs/e2e/33`).
 The pane now says what is selected and what to do next, shows a visual chart gallery when nothing is selected, and lists a chart's arrows with Move ends / Show as % or figure / Remove (`docs/e2e/29-30`).
+
+## Round 6: bracket arrows and dragging, tested in PowerPoint
+- **Change from the top** is now think-cell's elbow: beside the bars (right of horizontal bars, above columns), figure in an oval on the connector (`docs/e2e/35`, `37`). Observed in PowerPoint on columns and bars.
+- **Drag an end** (click the arrow twice, grab one of its two small green handles): while the mouse is down PowerPoint answers add-ins nothing, so no live ghost is possible
+  (`docs/e2e/38` shows PowerPoint's own size tooltip). On release the end snaps to the nearest red ring, the figure recalculates, the oval stays centred, and the chart stays selected.
+  Observed: columns 2024 to 2023 (−15%), then to 2021 (−38%); bars 2024 to 2022 (−27%) (`docs/e2e/36`).
+- A drop with no column nearby snaps back (unit-tested; the live attempt was inconclusive). Handles are small: starting the drag 10 points off the handle draws a selection marquee instead.
+- Still different from think-cell: no live preview during the drag, no flipping an arrow to the bottom of the chart by dragging its body.

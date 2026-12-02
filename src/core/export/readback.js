@@ -42,6 +42,7 @@ export function shapeFacts(groupSource) {
         const attrs = child(spPr, 'xfrm')?.attrs || {};
         out.set(mark.index, {
           flip: [attrs.flipH === '1', attrs.flipV === '1'],
+          rot: Number(attrs.rot || 0) / 60000,
           box: off && ext ? [off.attrs.x / EMU, off.attrs.y / EMU, ext.attrs.cx / EMU, ext.attrs.cy / EMU].map((v) => Math.round(v * 100) / 100) : null,
           text,
           fill: color ? `${color.name === 'schemeClr' ? 'scheme:' : ''}${color.attrs.val}` : '',
@@ -54,11 +55,21 @@ export function shapeFacts(groupSource) {
   return out;
 }
 
-/** Tail and head of a line from its box and flip flags: [x1, y1, x2, y2]. */
-function ends({ box, flip = [] }) {
+/**
+ * Tail and head of a line: [x1, y1, x2, y2]. PowerPoint may store a line that points left and up as a
+ * half-turn rotation instead of two flips, so flips and rotation are both applied, about the box's centre.
+ */
+function ends({ box, flip = [], rot = 0 }) {
   if (!box) return null;
   const [x, y, w, h] = box;
-  return [flip[0] ? x + w : x, flip[1] ? y + h : y, flip[0] ? x : x + w, flip[1] ? y : y + h];
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  let points = [[x, y], [x + w, y + h]].map(([px, py]) => [flip[0] ? 2 * cx - px : px, flip[1] ? 2 * cy - py : py]);
+  if (rot) {
+    const a = (rot * Math.PI) / 180;
+    points = points.map(([px, py]) => [cx + (px - cx) * Math.cos(a) - (py - cy) * Math.sin(a), cy + (px - cx) * Math.sin(a) + (py - cy) * Math.cos(a)]);
+  }
+  return [...points[0], ...points[1]].map((v) => Math.round(v * 100) / 100);
 }
 
 /** An arrow dragged on the slide: reattach its ends to the columns they now touch. */

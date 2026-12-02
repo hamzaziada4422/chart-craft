@@ -19,7 +19,7 @@ async function blankSlide() {
 }
 
 /** Move the shape `index` of a chart so that its two ends are where `ends` says: what PowerPoint writes after a handle drag. */
-async function dragTo(bytes, chartId, index, ends) {
+async function dragTo(bytes, chartId, index, ends, { rotated = false } = {}) {
   const files = await unpack(bytes);
   let xml = textOf(files, 'ppt/slides/slide1.xml');
   const name = ` ·cc:${chartId}:${index}"`;
@@ -28,7 +28,9 @@ async function dragTo(bytes, chartId, index, ends) {
   const start = xml.indexOf('<a:xfrm', at);
   const end = xml.indexOf('</a:xfrm>', start) + '</a:xfrm>'.length;
   const [x1, y1, x2, y2] = ends.map((v) => Math.round(v * 12700));
-  const flips = `${x2 < x1 ? ' flipH="1"' : ''}${y2 < y1 ? ' flipV="1"' : ''}`;
+  // PowerPoint stores a line that points both left and up as a half-turn rotation instead of two flips
+  const both = rotated && x2 < x1 && y2 < y1;
+  const flips = both ? ' rot="10800000"' : `${x2 < x1 ? ' flipH="1"' : ''}${y2 < y1 ? ' flipV="1"' : ''}`;
   const frame = `<a:xfrm${flips}><a:off x="${Math.min(x1, x2)}" y="${Math.min(y1, y2)}"/><a:ext cx="${Math.abs(x2 - x1)}" cy="${Math.abs(y2 - y1)}"/></a:xfrm>`;
   xml = xml.slice(0, start) + frame + xml.slice(end);
   files.set('ppt/slides/slide1.xml', new TextEncoder().encode(xml));
@@ -123,4 +125,19 @@ test('an end dropped where no column is snaps back: the slide is redrawn and the
   const again = (await inspectSlide(fake.slides[0].bytes)).charts[0];
   const head = again.payload.parts.find((p) => p.ae === 'head');
   assert.deepEqual(head.p.map(Math.round), piece.p.map(Math.round), 'the end is back where it was');
+});
+
+test('a line that PowerPoint rewrote as a half-turn rotation (dragged up and left) is still read correctly', async () => {
+  const { fake, host, placed, found, chart } = await setup('stackedBar', { id: 'd', type: 'diff', kind: 'top', from: { cat: 3 }, to: { cat: 4 }, mode: 'rel' });
+  const arrow = chart.options.annotations[0];
+  const piece = found.payload.parts.find((p) => p.ae === 'head');
+  const dot = visibleAnchors(chart, found.payload.style, arrow).find((p) => p.cat === 1 && p.series === null);
+  const ends = [...piece.p];
+  ends[piece.ak] = dot.x;
+  ends[piece.ak + 1] = dot.y;
+  assert.ok(ends[2] < ends[0] && ends[3] < ends[1], 'the dragged line points left and up, so PowerPoint would rotate it');
+  fake.slides[0].bytes = await dragTo(fake.slides[0].bytes, chart.id, piece.i, ends, { rotated: true });
+  const result = await host.applySlideEdits({ slideId: placed.slideId, chartId: chart.id });
+  assert.equal(result.chart.options.annotations[0].to.cat, 1);
+  assert.equal(result.chart.options.annotations[0].from.cat, 3);
 });
