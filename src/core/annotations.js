@@ -98,17 +98,21 @@ export function drawAnnotations(ctx, anchors) {
       item.labelKey = `ann:${a.id}`;
     }
 
-    let level = 0;
-    for (const a of list.filter((i) => i.type === 'cagr')) {
-      if (!exists(anchors, a.from) || !exists(anchors, a.to) || a.from === a.to) continue;
+    // narrow arrows sit closest to the data; a wider arrow goes above every arrow it overlaps
+    const spanOf = (a) => Math.abs(order.indexOf(a.to) - order.indexOf(a.from));
+    const placedSpans = [];
+    const cagrs = list.filter((i) => i.type === 'cagr' && exists(anchors, i.from) && exists(anchors, i.to) && i.from !== i.to)
+      .sort((x, y) => spanOf(x) - spanOf(y));
+    for (const a of cagrs) {
       const first = Math.min(order.indexOf(a.from), order.indexOf(a.to));
       const last = Math.max(order.indexOf(a.from), order.indexOf(a.to));
+      const level = placedSpans.filter((q) => q.first <= last && first <= q.last).reduce((m, q) => Math.max(m, q.level + 1), 0);
+      placedSpans.push({ first, last, level });
       const range = order.slice(first, last + 1);
       // furthest data point (in the value direction) under the arrow
       const reach = range.map((ci) => anchors.cats[ci].topPx).reduce((m, p) => (dir > 0 ? Math.max(m, p) : Math.min(m, p)));
       const step = horizontal ? 56 : 30;
       const px = reach + dir * (anchors.labelClearance + (horizontal ? 24 : 12) + level * step);
-      level++;
       const color = a.color || style.lineColor;
       const hit = { kind: 'annotation', id: a.id };
       const ua = center(a.from);
