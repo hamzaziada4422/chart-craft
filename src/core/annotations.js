@@ -132,10 +132,41 @@ export function drawAnnotations(ctx, anchors) {
     }
 
     let lane = 0;
+    let bracketLevel = 0;
     for (const a of list.filter((i) => i.type === 'diff')) {
       if (!a.from || !a.to) continue;
       if (a.from.value == null && !exists(anchors, a.from.cat)) continue;
       if (a.to.value == null && !exists(anchors, a.to.cat)) continue;
+      // "change from the top": an elbow from one total to the other, beside the bars (above columns,
+      // right of bars), with the figure in an oval on the stretch between them, as think-cell draws it
+      if (a.kind === 'top' && a.from.value == null && a.to.value == null) {
+        const gap = horizontal ? 8 : 6;
+        const tip = (ci) => anchors.cats[ci].topPx + dir * (anchors.labelClearance + gap);
+        const ia = order.indexOf(a.from.cat);
+        const ib = order.indexOf(a.to.cat);
+        const span = order.slice(Math.min(ia, ib), Math.max(ia, ib) + 1);
+        const reach = span.map(tip).reduce((m, v) => (dir > 0 ? Math.max(m, v) : Math.min(m, v)));
+        const lanePx = reach + dir * (horizontal ? 22 : 18 + bracketLevel * 26);
+        if (horizontal) bracketLevel += 0; else bracketLevel++;
+        const ua = center(a.from.cat);
+        const ub = center(a.to.cat);
+        const color = a.color || style.lineColor;
+        const hit = { kind: 'annotation', id: a.id };
+        const [reverse] = [a.mode === 'relrev'];
+        const [tailCat, headCat, tu, hu] = reverse ? [a.to.cat, a.from.cat, ub, ua] : [a.from.cat, a.to.cat, ua, ub];
+        const t0 = point(tu, tip(tailCat));
+        const t1 = point(tu, lanePx);
+        const h1 = point(hu, lanePx);
+        const h0 = point(hu, tip(headCat));
+        // the ends that can be dragged onto another column say which end of the arrow they are
+        scene.line(t0[0], t0[1], t1[0], t1[1], { stroke: color, sw: 1.25, hit, anchorEnd: reverse ? 'head' : 'tail', anchorAt: 0 });
+        scene.line(t1[0], t1[1], h1[0], h1[1], { stroke: color, sw: 1.25, hit });
+        scene.line(h1[0], h1[1], h0[0], h0[1], { stroke: color, sw: 1.25, arrowEnd: true, hit, anchorEnd: reverse ? 'tail' : 'head', anchorAt: 2 });
+        const label = differenceLabel(anchors, a);
+        const mid = point((ua + ub) / 2, lanePx);
+        bubble(scene, a, mid[0], mid[1], a.label ? a.label.replace('{value}', label) : label, color);
+        continue;
+      }
       const levelOf = (end) => (end.value != null
         ? val(parseNumber(end.value) ?? 0)
         : anchors.scaleFor(end.series)(anchors.level(end.cat, end.series ?? null) ?? 0));

@@ -40,12 +40,12 @@ export function targetAt(anchors, x, y, { level = false, slack = 8 } = {}) {
   const segments = model.cats[cat].segments;
   if (segments.length < 2 || family === 'area') return { cat, series: null };
   const top = segments.reduce((a, b) => (b.to > a.to ? b : a));
-  const inside = segments.find((g) => {
-    const a = val(g.from);
-    const b = val(g.to);
-    return v > Math.min(a, b) && v <= Math.max(a, b);
-  });
-  return { cat, series: inside && inside !== top ? inside.s.index : null };
+  // levels are the tops of the segments (the rings shown while dragging): take the nearest one
+  const nearest = segments.reduce((best, g) => {
+    const d = Math.abs(val(g.to) - v);
+    return !best || d < best.d ? { d, g } : best;
+  }, null);
+  return { cat, series: nearest && nearest.g !== top ? nearest.g.s.index : null };
 }
 
 /** The change to an annotation when one end ('tail' or 'head') is dropped on a target. */

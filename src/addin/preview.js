@@ -34,3 +34,25 @@ export function previewAnchor({ chart, style, arrow, end, spot }) {
     label: { x: bubble ? bubble.x : (line.x1 + line.x2) / 2, y: bubble ? bubble.y : (line.y1 + line.y2) / 2, text },
   };
 }
+
+/**
+ * A line that was dragged by one end: which end moved and where it now is. `before` is its two ends
+ * [x1, y1, x2, y2]; `box` is its new box [x, y, w, h] (PowerPoint reports no flip, but the end that did not
+ * move still sits on a corner of the box, so the other end is the opposite corner). `only` limits it to one end.
+ */
+export function movedEnd(before, box, only = null) {
+  const [x, y, w, h] = box;
+  const near = (a, b) => Math.abs(a - b) < 2;
+  for (const end of only ? [only] : ['tail', 'head']) {
+    const k = end === 'tail' ? 0 : 2;
+    const fixed = end === 'tail' ? [before[2], before[3]] : [before[0], before[1]];
+    const onX = near(fixed[0], x) || near(fixed[0], x + w);
+    const onY = near(fixed[1], y) || near(fixed[1], y + h);
+    if (!onX || !onY) continue;
+    // the end that stayed is a corner of the box; the moved end is the opposite corner
+    const mx = near(w, 0) ? x : near(fixed[0], x) ? x + w : x;
+    const my = near(h, 0) ? y : near(fixed[1], y) ? y + h : y;
+    if (Math.hypot(mx - before[k], my - before[k + 1]) > 2) return { end, x: mx, y: my };
+  }
+  return null;
+}

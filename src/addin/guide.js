@@ -32,17 +32,17 @@ export function guideModel({ linked, chart, selected, session }) {
     return {
       headline: `Moving the ${noun}`,
       hint: session.preview
-        ? `Preview: ${session.preview}. Click the same orange dot again to place it, or click another dot to try that one.`
-        : `Now click an orange dot on the slide to preview moving the ${end} of the arrow there. Pick which end below.`,
+        ? `Preview: ${session.preview}. Click the same red ring again to place it, or click another dot to try that one.`
+        : `Now click an red ring on the slide to preview moving the ${end} of the arrow there. Pick which end below.`,
       gallery: false,
       actions: [
-        { id: 'tail', label: `${mark(session.end === 'tail')}Move the start`, tip: 'The next orange dot you click becomes the start of the arrow' },
-        { id: 'head', label: `${mark(session.end === 'head')}Move the end`, tip: 'The next orange dot you click becomes the end of the arrow' },
+        { id: 'tail', label: `${mark(session.end === 'tail')}Move the start`, tip: 'The next red ring you click becomes the start of the arrow' },
+        { id: 'head', label: `${mark(session.end === 'head')}Move the end`, tip: 'The next red ring you click becomes the end of the arrow' },
         ...(arrow?.type === 'diff' ? [
           { id: 'pct', label: `${mark(arrow.mode !== 'abs')}Show as %`, tip: 'Show the change as a percentage' },
           { id: 'fig', label: `${mark(arrow.mode === 'abs')}Show as figure`, tip: 'Show the change as a number' },
         ] : []),
-        { id: 'done', label: 'Done', primary: true, tip: 'Stop moving the arrow and remove the orange dots' },
+        { id: 'done', label: 'Done', primary: true, tip: 'Stop moving the arrow and remove the red rings' },
       ],
       arrows,
     };
@@ -65,7 +65,7 @@ export function guideModel({ linked, chart, selected, session }) {
   }
   return {
     headline: 'Chart on your slide',
-    hint: 'Click a column, label or arrow on the slide to edit it. The buttons above the chart add arrows and notes; the numbers are in the datasheet at the bottom of this pane.',
+    hint: 'Click a column, label or arrow on the slide to edit it. To move an arrow: click it twice (the first click selects the chart, the second the arrow), then drag one end onto another column: red rings show where it can land and the new figure is previewed. The buttons above the chart add arrows and notes.',
     gallery: false, actions, arrows,
   };
 }

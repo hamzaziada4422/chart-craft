@@ -12,8 +12,8 @@ import { resolveStyle } from '../core/theme.js';
 import { changeType } from '../renderer/actions.js';
 import { state, replaceProject, subscribe, currentChart, select, mutate } from '../renderer/state.js';
 import { createProject, createChart, uid, renderSlide } from '../core/project.js';
-import { retarget } from '../core/targets.js';
-import { visibleAnchors, previewAnchor } from './preview.js';
+import { retarget, targetAt } from '../core/targets.js';
+import { visibleAnchors, previewAnchor, movedEnd } from './preview.js';
 import { anchorButtons, ghostPoints } from './toolbar.js';
 import { $, status } from '../renderer/dom.js';
 import { setDropHandler, showLibrary } from '../renderer/library.js';
@@ -158,27 +158,63 @@ let pressed = null; // the on-slide button that was just pressed
 let acting = false;
 
 /**
- * PowerPoint reports no mouse events, so a part that is selected is checked every moment for having
- * been dragged or resized (arrow ends, labels, column segments). A change is folded into the chart
- * as soon as the mouse is released, without pressing anything.
+ * PowerPoint reports no mouse events, so a part that is selected is checked several times a second for
+ * having been dragged or resized (arrow ends, labels, column segments). While an arrow end is being moved the
+ * nearest anchor is highlighted and the new route and figure are previewed; once it stops moving the change
+ * is folded into the chart, with nothing to press.
  */
+let ticking = false;
 function watchPart(found) {
   clearInterval(partWatch);
   partWatch = null;
   if (!found?.part?.b || found.ui) return;
-  const target = { chartId: found.payload.chart.id, index: found.part.i, b: found.part.b };
+  const part = found.part;
+  const chartId = found.payload.chart.id;
+  let last = '';
+  let still = 0;
   partWatch = setInterval(async () => {
-    if (busy || following || acting || link?.chartId !== target.chartId) return;
+    if (ticking || busy || following || acting || link?.chartId !== chartId) return;
+    ticking = true;
     try {
       const now = await getHost().selectionBox();
       const mark = now && parseShapeName(now.name);
-      if (!mark || mark.index !== target.index) return;
-      if (!now.box.some((v, k) => Math.abs(v - target.b[k]) > 2)) return;
+      if (!mark || mark.index !== part.i) return;
+      if (!now.box.some((v, k) => Math.abs(v - part.b[k]) > 2)) return;
+      const key = now.box.map((v) => Math.round(v)).join(',');
+      if (key !== last) {
+        last = key;
+        still = 0;
+        await livePreview(part, now.box, chartId).catch(() => {});
+        return;
+      }
+      if (++still < 4) return; // wait until it has stopped moving (about a second), so a pause mid-drag does not redraw the slide
       clearInterval(partWatch);
       partWatch = null;
       await applyEdits(link).catch(report);
-    } catch { /* PowerPoint was busy; look again next time */ }
-  }, 900);
+    } catch { /* PowerPoint was busy; look again next time */ } finally {
+      ticking = false;
+    }
+  }, 250);
+}
+
+/** Show where a dragged arrow end would snap to, and what the arrow would then read. */
+async function livePreview(part, box, chartId) {
+  const arrow = part.h?.kind === 'annotation' ? annotationById(part.h.id) : null;
+  if (!arrow || !['cagr', 'diff'].includes(arrow.type) || !part.p) return;
+  const moved = movedEnd(part.p, box, part.ae || null);
+  if (!moved) return;
+  const chart = currentChart();
+  const anchorsObject = renderSlide(state.project, 0).anchors?.[chartId];
+  const target = targetAt(anchorsObject, moved.x, moved.y, { level: arrow.type === 'diff' && arrow.kind === 'level', slack: 24 });
+  const spots = anchorsNow(arrow);
+  const index = target ? spots.findIndex((p) => p.cat === target.cat && (p.series ?? null) === (target.series ?? null)) : -1;
+  const preview = index >= 0 ? previewAnchor({ chart, style: state.project.style, arrow, end: moved.end, spot: spots[index] }) : null;
+  await getHost().showToolbar({
+    slideId: link.slideId, shapeId: link.shapeId, chartId, buttons: [], ring: false, anchors: spots, force: true,
+    highlight: preview ? index : -1,
+    ...(preview ? { ghost: { points: ghostPoints(preview.line), label: preview.label } } : {}),
+  });
+  if (preview) status(`Release to anchor here: ${preview.text}`);
 }
 
 /** React to the selection on the slide, then to any on-slide button that was pressed. */
@@ -292,7 +328,7 @@ async function runButton(ui) {
     pending = null;
     session.end = action;
     forceToolbar = true;
-    status(`Click an orange anchor to move the ${action === 'tail' ? 'start' : 'end'} of the arrow`);
+    status(`Click an red ring to move the ${action === 'tail' ? 'start' : 'end'} of the arrow`);
   } else if (session && (action === 'pct' || action === 'fig')) {
     await changeAnnotation(session.annoId, { mode: action === 'fig' ? 'abs' : 'rel' });
     status(action === 'fig' ? 'Showing the change as a figure' : 'Showing the change as a percent');
@@ -317,7 +353,7 @@ async function runButton(ui) {
       else {
         pending = preview;
         forceToolbar = true;
-        status(`Preview: ${preview.text}. Click the same orange dot again to place it, or another dot to try that one.`);
+        status(`Preview: ${preview.text}. Click the same red ring again to place it, or another dot to try that one.`);
       }
     }
   } else if (action === 'delete') {
@@ -339,7 +375,7 @@ async function runButton(ui) {
     await runCommand(action);
     // a new CAGR or difference arrow can be moved straight away
     const added = (currentChart()?.options?.annotations || []).find((a) => !before.has(a.id) && ['cagr', 'diff'].includes(a.type));
-    if (added) { startSession(added); status('Click an orange anchor to move the end; pick Start to move the other end'); }
+    if (added) { startSession(added); status('Click an red ring to move the end; pick Start to move the other end'); }
   }
   // the chart was deselected by pressing the button: select it again, which brings the strip back
   if (link?.shapeId && !busy) await getHost().selectShape({ slideId: link.slideId, shapeId: link.shapeId ?? where?.shapeId }).catch(() => {});
@@ -462,7 +498,7 @@ async function guideAction(kind, payload) {
     if (kind === 'arrow-move') {
       startSession(arrow);
       forceToolbar = true;
-      status('Choose Start or End under the slide, then click an orange dot');
+      status('Choose Start or End under the slide, then click an red ring');
       await getHost().selectShape({ slideId: link.slideId, shapeId: link.shapeId });
     } else if (kind === 'arrow-mode') {
       await changeAnnotation(payload, { mode: arrow.mode === 'abs' ? 'rel' : 'abs' });

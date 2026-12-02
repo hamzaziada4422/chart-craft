@@ -62,16 +62,16 @@ function ends({ box, flip = [] }) {
 }
 
 /** An arrow dragged on the slide: reattach its ends to the columns they now touch. */
-function movedArrow(chart, annotation, before, after) {
+function movedArrow(chart, annotation, before, after, only = null) {
   const project = { style: {}, slides: [{ charts: [chart] }] };
   const anchors = renderSlide(project, 0).anchors[chart.id];
   if (!anchors) return false;
   let changed = false;
   const along = anchors.horizontal ? 1 : 0;
-  for (const [end, k] of [['tail', 0], ['head', 2]]) {
+  for (const [end, k] of only || [['tail', 0], ['head', 2]]) {
     if (Math.hypot(after[k] - before[k], after[k + 1] - before[k + 1]) <= 3) continue;
     // a difference arrow sitting in the side lane only slides sideways
-    const level = annotation.type === 'diff';
+    const level = annotation.type === 'diff' && annotation.kind !== 'top';
     const target = targetAt(anchors, after[k], after[k + 1], { level, slack: 2 });
     const patch = retarget(annotation, end, target);
     if (patch && Object.entries(patch).some(([key, value]) => JSON.stringify(annotation[key]) !== JSON.stringify(value))) {
@@ -99,7 +99,8 @@ export function describeParts(items, facts) {
     parts.push({
       i: index, t: item.t, ...(item.hit ? { h: item.hit } : {}), ...(item.labelKey ? { l: item.labelKey } : {}),
       b: f.box, ...(item.t === 'text' ? { s: f.text } : {}), ...(f.fill ? { f: f.fill } : {}),
-      ...(item.arrowEnd ? { a: 1, p: ends(f) } : {}),
+      ...(item.arrowEnd || item.anchorEnd ? { a: 1, p: ends(f) } : {}),
+      ...(item.anchorEnd ? { ae: item.anchorEnd, ak: item.anchorAt } : {}),
     });
   });
   return parts;
@@ -219,7 +220,9 @@ export function readEdits(payload, shapes) {
       const a = annotation(hit.id);
       const after = ends(now);
       if (a && after && after.some((v, k) => Math.abs(v - part.p[k]) > 3) && (a.type === 'cagr' || a.type === 'diff')) {
-        if (movedArrow(chart, a, part.p, after)) changes.push('Arrow moved');
+        // one piece of a bracket arrow stands for a single end of the arrow
+        const only = part.ae ? [[part.ae, part.ak]] : null;
+        if (movedArrow(chart, a, part.p, after, only)) changes.push('Arrow moved');
       }
     }
 

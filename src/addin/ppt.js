@@ -260,12 +260,13 @@ export function createHost({ PowerPoint, Office }) {
         }
         // anchor dots sit on the chart, so they are visible while arrows are being moved
         anchors.forEach((p, i) => {
-          const size = i === highlight ? ANCHOR_SIZE + 5 : ANCHOR_SIZE;
+          // every place an arrow end can snap to is a red ring, the one it would take is a solid blue dot (as in think-cell)
+          const size = i === highlight ? ANCHOR_SIZE + 4 : ANCHOR_SIZE;
           const dot = slide.shapes.addGeometricShape(PowerPoint.GeometricShapeType.ellipse, { left: p.x - size / 2, top: p.y - size / 2, width: size, height: size });
           dot.name = anchorName(i, chartId);
-          dot.fill.setSolidColor(i === highlight ? '#2E9E4F' : '#F28C28');
-          dot.lineFormat.color = '#FFFFFF';
-          dot.lineFormat.weight = 1;
+          dot.fill.setSolidColor(i === highlight ? '#1A73E8' : '#FFFFFF');
+          dot.lineFormat.color = i === highlight ? '#FFFFFF' : '#D32F2F';
+          dot.lineFormat.weight = i === highlight ? 1.5 : 1.75;
         });
         // the preview: a dotted line to where the arrow end would go, and what the figure would then read
         if (ghost) {
