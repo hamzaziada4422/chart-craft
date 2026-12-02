@@ -140,13 +140,14 @@ export function drawAnnotations(ctx, anchors) {
       // "change from the top": an elbow from one total to the other, beside the bars (above columns,
       // right of bars), with the figure in an oval on the stretch between them, as think-cell draws it
       if (a.kind === 'top' && a.from.value == null && a.to.value == null) {
-        const gap = horizontal ? 8 : 6;
+        // bars carry wide value labels (three digits and more): leave room so the arrow end is not on top of one
+        const gap = horizontal ? 20 : 6;
         const tip = (ci) => anchors.cats[ci].topPx + dir * (anchors.labelClearance + gap);
         const ia = order.indexOf(a.from.cat);
         const ib = order.indexOf(a.to.cat);
         const span = order.slice(Math.min(ia, ib), Math.max(ia, ib) + 1);
         const reach = span.map(tip).reduce((m, v) => (dir > 0 ? Math.max(m, v) : Math.min(m, v)));
-        const lanePx = reach + dir * (horizontal ? 22 : 18 + bracketLevel * 26);
+        const lanePx = reach + dir * (horizontal ? 24 : 18 + bracketLevel * 26);
         if (horizontal) bracketLevel += 0; else bracketLevel++;
         const ua = center(a.from.cat);
         const ub = center(a.to.cat);

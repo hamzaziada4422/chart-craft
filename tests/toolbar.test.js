@@ -243,22 +243,6 @@ test('previewing an anchor shows the new figure, the dotted line and the label p
   assert.deepEqual([dots.at(-1).x, dots.at(-1).y], [preview.line[2], preview.line[3]]);
 });
 
-import { movedEnd } from '../src/addin/preview.js';
-
-test('from a dragged line\'s new box, the end that moved and where it went are recovered', () => {
-  // a line from (100,100) to (200,150); its head is dragged to (260,220): the box now spans (100,100)-(260,220)
-  assert.deepEqual(movedEnd([100, 100, 200, 150], [100, 100, 160, 120]), { end: 'head', x: 260, y: 220 });
-  // its tail is dragged up and left to (60,40): the box spans (60,40)-(200,150)
-  assert.deepEqual(movedEnd([100, 100, 200, 150], [60, 40, 140, 110]), { end: 'tail', x: 60, y: 40 });
-  // a vertical line (zero width) whose tail slides down
-  assert.deepEqual(movedEnd([300, 100, 300, 200], [300, 130, 0, 70]), { end: 'tail', x: 300, y: 130 });
-  // nothing moved, or the whole line slid along: no single end to follow
-  assert.equal(movedEnd([100, 100, 200, 150], [100, 100, 100, 50]), null);
-  assert.equal(movedEnd([100, 100, 200, 150], [130, 120, 100, 50]), null);
-  // a bracket piece only ever answers for its own end
-  assert.equal(movedEnd([100, 100, 100, 150], [100, 100, 0, 80], 'tail'), null);
-});
-
 test('a bracket arrow\'s dragged end moves only its own end, and level changes still attach to levels', async () => {
   const { drawOnSlide, inspectSlide } = await import('../src/core/export/inject.js');
   const { exportPptx } = await import('../src/core/export/pptx.js');

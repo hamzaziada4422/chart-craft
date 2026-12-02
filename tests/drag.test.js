@@ -109,3 +109,18 @@ test('the figure follows the move: a change arrow\'s percentage is recalculated 
   assert.match(label.lines.join(''), /^\+93%$/, label.lines.join('')); // 80 -> 154
   assert.ok(anchorPoints(slide.anchors[chart.id]).length > 0);
 });
+
+test('an end dropped where no column is snaps back: the slide is redrawn and the arrow is unchanged', async () => {
+  const { fake, host, placed, found, chart } = await setup('stacked', { id: 'd', type: 'diff', kind: 'top', from: { cat: 0 }, to: { cat: 1 }, mode: 'rel' });
+  const piece = found.payload.parts.find((p) => p.ae === 'head');
+  const ends = [...piece.p];
+  ends[piece.ak] = 920; // far right of every column, in the legend area
+  ends[piece.ak + 1] = 60;
+  fake.slides[0].bytes = await dragTo(fake.slides[0].bytes, chart.id, piece.i, ends);
+  const result = await host.applySlideEdits({ slideId: placed.slideId, chartId: chart.id });
+  assert.ok(result, 'redrawn so the stray end is put back');
+  assert.deepEqual([result.chart.options.annotations[0].from.cat, result.chart.options.annotations[0].to.cat], [0, 1]);
+  const again = (await inspectSlide(fake.slides[0].bytes)).charts[0];
+  const head = again.payload.parts.find((p) => p.ae === 'head');
+  assert.deepEqual(head.p.map(Math.round), piece.p.map(Math.round), 'the end is back where it was');
+});

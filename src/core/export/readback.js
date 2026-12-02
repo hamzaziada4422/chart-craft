@@ -67,6 +67,7 @@ function movedArrow(chart, annotation, before, after, only = null) {
   const anchors = renderSlide(project, 0).anchors[chart.id];
   if (!anchors) return false;
   let changed = false;
+  let snappedBack = false;
   const along = anchors.horizontal ? 1 : 0;
   for (const [end, k] of only || [['tail', 0], ['head', 2]]) {
     if (Math.hypot(after[k] - before[k], after[k + 1] - before[k + 1]) <= 3) continue;
@@ -77,16 +78,19 @@ function movedArrow(chart, annotation, before, after, only = null) {
     if (patch && Object.entries(patch).some(([key, value]) => JSON.stringify(annotation[key]) !== JSON.stringify(value))) {
       Object.assign(annotation, patch);
       changed = true;
+    } else {
+      // dropped where no column is, or back on its own column: redraw so the arrow snaps back into place
+      snappedBack = true;
     }
   }
-  if (!changed && annotation.type === 'diff') {
+  if (!changed && !only && annotation.type === 'diff') {
     const shift = ((after[along] - before[along]) + (after[along + 2] - before[along + 2])) / 2;
     if (Math.abs(shift) > 3) {
       annotation.offset = Math.round(((annotation.offset || 0) + shift) * 10) / 10;
       changed = true;
     }
   } else if (changed) delete annotation.offset;
-  return changed;
+  return changed || snappedBack;
 }
 
 /** The record kept with the chart: only items a person could meaningfully edit. */

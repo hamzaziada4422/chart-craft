@@ -12,8 +12,8 @@ import { resolveStyle } from '../core/theme.js';
 import { changeType } from '../renderer/actions.js';
 import { state, replaceProject, subscribe, currentChart, select, mutate } from '../renderer/state.js';
 import { createProject, createChart, uid, renderSlide } from '../core/project.js';
-import { retarget, targetAt } from '../core/targets.js';
-import { visibleAnchors, previewAnchor, movedEnd } from './preview.js';
+import { retarget } from '../core/targets.js';
+import { visibleAnchors, previewAnchor } from './preview.js';
 import { anchorButtons, ghostPoints } from './toolbar.js';
 import { $, status } from '../renderer/dom.js';
 import { setDropHandler, showLibrary } from '../renderer/library.js';
@@ -158,10 +158,11 @@ let pressed = null; // the on-slide button that was just pressed
 let acting = false;
 
 /**
- * PowerPoint reports no mouse events, so a part that is selected is checked several times a second for
- * having been dragged or resized (arrow ends, labels, column segments). While an arrow end is being moved the
- * nearest anchor is highlighted and the new route and figure are previewed; once it stops moving the change
- * is folded into the chart, with nothing to press.
+ * PowerPoint reports no mouse events, and while the mouse button is held it answers add-ins nothing at all,
+ * so nothing can be previewed mid-drag (the red rings, shown whenever an arrow is selected, are the guide).
+ * A selected part is checked several times a second; as soon as it has been dragged or resized and let go
+ * the change is folded into the chart (arrow ends snap to the nearest ring, a resized segment changes its value)
+ * and the chart stays selected, with nothing to press.
  */
 let ticking = false;
 function watchPart(found) {
@@ -170,8 +171,6 @@ function watchPart(found) {
   if (!found?.part?.b || found.ui) return;
   const part = found.part;
   const chartId = found.payload.chart.id;
-  let last = '';
-  let still = 0;
   partWatch = setInterval(async () => {
     if (ticking || busy || following || acting || link?.chartId !== chartId) return;
     ticking = true;
@@ -180,41 +179,13 @@ function watchPart(found) {
       const mark = now && parseShapeName(now.name);
       if (!mark || mark.index !== part.i) return;
       if (!now.box.some((v, k) => Math.abs(v - part.b[k]) > 2)) return;
-      const key = now.box.map((v) => Math.round(v)).join(',');
-      if (key !== last) {
-        last = key;
-        still = 0;
-        await livePreview(part, now.box, chartId).catch(() => {});
-        return;
-      }
-      if (++still < 4) return; // wait until it has stopped moving (about a second), so a pause mid-drag does not redraw the slide
       clearInterval(partWatch);
       partWatch = null;
-      await applyEdits(link).catch(report);
+      if (await applyEdits(link, { keepSelection: false }).catch((e) => { report(e); return false; })) status('Anchored. The figures were recalculated.');
     } catch { /* PowerPoint was busy; look again next time */ } finally {
       ticking = false;
     }
   }, 250);
-}
-
-/** Show where a dragged arrow end would snap to, and what the arrow would then read. */
-async function livePreview(part, box, chartId) {
-  const arrow = part.h?.kind === 'annotation' ? annotationById(part.h.id) : null;
-  if (!arrow || !['cagr', 'diff'].includes(arrow.type) || !part.p) return;
-  const moved = movedEnd(part.p, box, part.ae || null);
-  if (!moved) return;
-  const chart = currentChart();
-  const anchorsObject = renderSlide(state.project, 0).anchors?.[chartId];
-  const target = targetAt(anchorsObject, moved.x, moved.y, { level: arrow.type === 'diff' && arrow.kind === 'level', slack: 24 });
-  const spots = anchorsNow(arrow);
-  const index = target ? spots.findIndex((p) => p.cat === target.cat && (p.series ?? null) === (target.series ?? null)) : -1;
-  const preview = index >= 0 ? previewAnchor({ chart, style: state.project.style, arrow, end: moved.end, spot: spots[index] }) : null;
-  await getHost().showToolbar({
-    slideId: link.slideId, shapeId: link.shapeId, chartId, buttons: [], ring: false, anchors: spots, force: true,
-    highlight: preview ? index : -1,
-    ...(preview ? { ghost: { points: ghostPoints(preview.line), label: preview.label } } : {}),
-  });
-  if (preview) status(`Release to anchor here: ${preview.text}`);
 }
 
 /** React to the selection on the slide, then to any on-slide button that was pressed. */
