@@ -1,25 +1,71 @@
 // Number parsing and formatting shared by the datasheet, labels and annotations.
 
-/** Parse a datasheet cell into a number. Returns null for blank / non-numeric cells. */
+const MAGNITUDE = { k: 1e3, m: 1e6, mn: 1e6, mm: 1e6, mio: 1e6, million: 1e6, b: 1e9, bn: 1e9, mrd: 1e9, billion: 1e9, t: 1e12, tn: 1e12 };
+const CURRENCY_CODE = /\b(USD|EUR|GBP|CHF|JPY|CNY|CAD|AUD|SEK|NOK|DKK|INR|AED|SAR|EGP)\b/gi;
+
+/**
+ * Parse a datasheet cell into a number. Returns null for blank / non-numeric cells.
+ * Understands 1,234.5 and 1.234,5, brackets and trailing minus for negatives, % (as a
+ * ratio), currency symbols and codes, 1.2k / 1.2m / 1.2bn and a trailing x.
+ */
 export function parseNumber(raw) {
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
   if (raw == null) return null;
-  let s = String(raw).trim();
-  if (!s) return null;
+  let s = String(raw).trim().replace(/−|–|—/g, '-')
+    .replace(/\s*\((est|e|a|p)\.?\)$/i, '') // "12 (est.)"
+    .replace(/^[~≈]\s*|[*†‡]+$/g, ''); // "~12", "12*"
+  if (!s || /^-+$/.test(s)) return null;
+  if (/^(19|20)\d\d-$/.test(s)) return null; // a year header such as "2024-", not minus 2024
+  s = s.replace(CURRENCY_CODE, '').replace(/[$€£¥\s '’]/g, '');
+  s = s.replace(/^\(([^()]*)\)(%|[a-z]{1,7})$/i, '($1$2)'); // "(0.8)m" is the same as "(0.8m)"
   let negative = false;
   if (/^\(.*\)$/.test(s)) {
     negative = true;
     s = s.slice(1, -1);
   }
-  const percent = s.endsWith('%');
-  s = s.replace(/[%$€£¥\s ]/g, '').replace(/−/g, '-');
-  // "1,234.5" -> thousands separators; "12,5" -> decimal comma
-  if (/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
-  else if (/^[+-]?\d+,\d+$/.test(s)) s = s.replace(',', '.');
+  if (/^[+-]?\(.*\)$/.test(s)) {
+    negative = true;
+    s = s.replace(/^[+-]?\(/, '').slice(0, -1);
+  }
+  if (negative && s.startsWith('-')) s = s.slice(1); // "(-5)" is still -5
+  if (/-$/.test(s) && !/^-/.test(s)) {
+    negative = !negative;
+    s = s.slice(0, -1);
+  }
+  let scale = 1;
+  if (s.endsWith('%')) {
+    scale = 0.01;
+    s = s.slice(0, -1);
+  } else {
+    const mag = /^(.*?\d\.?)([a-z]{1,7})$/i.exec(s);
+    if (mag && MAGNITUDE[mag[2].toLowerCase()]) {
+      scale = MAGNITUDE[mag[2].toLowerCase()];
+      s = mag[1];
+    } else if (/\dx$/i.test(s)) s = s.slice(0, -1);
+  }
+  // "1,234.5" and "1.234,5" -> thousands separators; "12,5" -> decimal comma
+  if (/^[+-]?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
+  else if (/^[+-]?[1-9]\d{0,2}(\.\d{3}){2,}$/.test(s)) s = s.replace(/\./g, ''); // 1.000.000
+  else if (/^[+-]?\d{1,3}(\.\d{3})+,\d+$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^[+-]?0,\d+$/.test(s) || /^[+-]?\d+,\d+$/.test(s) && !/^[+-]?\d{1,3},\d{3}$/.test(s)) s = s.replace(',', '.');
+  else if (/^[+-]?\d{1,3},\d{3}$/.test(s)) s = s.replace(',', '');
   if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)) return null;
-  const n = Number(s) * (percent ? 0.01 : 1);
+  const n = Number(s) * scale;
+  if (!Number.isFinite(n)) return null;
   return negative ? -n : n;
 }
+
+/** Round half away from zero on the decimal value, the way Excel does. */
+export function roundTo(value, decimals) {
+  if (!Number.isFinite(value)) return value;
+  const clean = Number(value.toPrecision(15));
+  const factor = 10 ** decimals;
+  const scaled = Math.abs(clean) * factor;
+  const rounded = Math.round(Number(scaled.toPrecision(15)));
+  return Math.sign(clean) * rounded / factor;
+}
+
+const toFixedExcel = (value, decimals) => roundTo(Math.abs(value), decimals).toFixed(decimals);
 
 export const DEFAULT_NUMBER_FORMAT = Object.freeze({
   decimals: 'auto',
@@ -31,14 +77,15 @@ export const DEFAULT_NUMBER_FORMAT = Object.freeze({
   negativeParens: false,
 });
 
-/** Pick enough decimals to show the data without noise (max 2). */
+/** Pick enough decimals to show the data without noise (up to 2, or 4 for values below 0.1). */
 export function autoDecimals(values, scale = 1) {
   let decimals = 0;
   for (const v of values) {
     if (v == null || !Number.isFinite(v)) continue;
     const x = Math.abs(v / scale);
-    for (let d = decimals; d < 2; d++) {
-      if (Math.abs(x - Number(x.toFixed(d))) < 1e-9) break;
+    const cap = x > 0 && x < 0.1 ? 4 : 2;
+    for (let d = decimals; d < cap; d++) {
+      if (Math.abs(x - roundTo(x, d)) < 1e-9) break;
       decimals = d + 1;
     }
   }
@@ -50,12 +97,12 @@ export function formatNumber(value, fmt = {}) {
   const f = { ...DEFAULT_NUMBER_FORMAT, ...fmt };
   const scaled = value / (f.scale || 1);
   const decimals = f.decimals === 'auto' ? autoDecimals([scaled]) : Math.max(0, Number(f.decimals));
-  let body = Math.abs(scaled).toFixed(decimals);
+  let body = toFixedExcel(scaled, decimals);
   if (f.thousands) {
     const [int, frac] = body.split('.');
     body = int.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (frac !== undefined ? '.' + frac : '');
   }
-  const isZero = Number(Math.abs(scaled).toFixed(decimals)) === 0;
+  const isZero = Number(body.replace(/,/g, '')) === 0;
   const negative = scaled < 0 && !isZero;
   const text = `${f.prefix}${body}${f.suffix}`;
   if (negative) return f.negativeParens ? `(${text})` : `-${text}`;
@@ -65,7 +112,7 @@ export function formatNumber(value, fmt = {}) {
 export function formatPercent(ratio, decimals = 0, plusSign = false) {
   if (ratio == null || !Number.isFinite(ratio)) return 'n/a';
   const pct = ratio * 100;
-  const body = Math.abs(pct).toFixed(decimals);
+  const body = toFixedExcel(pct, decimals);
   const isZero = Number(body) === 0;
   const sign = pct < 0 && !isZero ? '-' : plusSign && !isZero ? '+' : '';
   return `${sign}${body}%`;

@@ -32,7 +32,8 @@ let partWatch = null;
 let toolbarOn = null; // {slideId, shapeId} of the chart that has the on-slide buttons
 
 function getHost() {
-  if (!window.Office || !window.PowerPoint) throw new Error('Open this pane inside PowerPoint to draw on slides.');
+  if (!window.Office) throw new Error('Chart Craft could not load Office.js, which PowerPoint add-ins fetch from Microsoft’s servers. Check the internet connection, then close and reopen this pane.');
+  if (!window.PowerPoint) throw new Error('Open this pane inside PowerPoint to draw on slides.');
   host ||= createHost({ PowerPoint: window.PowerPoint, Office: window.Office });
   return host;
 }
@@ -86,6 +87,8 @@ async function working(message, job) {
   } finally {
     busy--;
     show();
+    // a selection change that arrived while we were busy is handled now
+    if (!busy && again && !following) { again = false; setTimeout(() => follow().catch(() => {}), 0); }
   }
 }
 
@@ -95,12 +98,12 @@ export async function insert(chart, style = state.project.style) {
   status('Chart added. Edit the datasheet to change it.');
 }
 
-async function apply() {
+async function apply({ keepSelection = false } = {}) {
   clearTimeout(timer);
   if (!dirty()) return;
   const sent = snapshot();
   const chart = JSON.parse(JSON.stringify(currentChart()));
-  const placed = await working('Updating the slide…', () => getHost().updateChart({ ...link, chart, style: state.project.style, useTheme: useTheme() }));
+  const placed = await working('Updating the slide…', () => getHost().updateChart({ ...link, chart, style: state.project.style, useTheme: useTheme(), keepSelection }));
   if (link?.chartId !== placed.chartId) return; // another chart was selected meanwhile
   link = placed;
   applied = sent;
@@ -131,6 +134,11 @@ function report(error) {
 
 /** Redraw a chart from what was changed on its slide. Returns true if it was. */
 async function applyEdits(target, { keepSelection = true } = {}) {
+  // unsent pane edits go first: updateChart folds the slide's own edits in without losing them
+  if (link && link.chartId === target.chartId && dirty()) {
+    await apply({ keepSelection });
+    return true;
+  }
   const result = await working('Reading the slide…', () => getHost().applySlideEdits(target, { keepSelection }));
   if (!result) return false;
   if (!link || link.chartId === target.chartId) edit(result.chart, result.style, result);
@@ -154,6 +162,7 @@ function point(part) {
 
 let following = false;
 let again = false;
+let chartSelected = false; // is a Chart Craft chart (or part of one) selected on the slide right now
 let pressed = null; // the on-slide button that was just pressed
 let acting = false;
 
@@ -205,10 +214,11 @@ async function follow() {
 }
 
 async function followSelection() {
-  if (busy || following) { again = following; return; }
+  if (busy || following) { again = true; return; }
   following = true;
   try {
     const found = await getHost().selectedChart();
+    chartSelected = Boolean(found);
     setNote(found ? `selection: ${found.part ? 'part of' : ''} chart ${found.payload.chart.type}` : 'selection: not a Chart Craft chart');
     const same = found && link && found.payload.chart.id === link.chartId && found.slideId === link.slideId;
     // leaving a chart is the moment to pick up what was changed on it (once, not on every later click)
@@ -231,7 +241,12 @@ async function followSelection() {
     pressed = found.ui || null;
     if (!onSlide) { onSlide = true; show(); }
     if (!same) {
-      if (dirty()) await apply();
+      if (dirty()) {
+        // send the pending edits without moving the user's selection, then read the selection again
+        await apply({ keepSelection: true });
+        again = true;
+        return;
+      }
       edit(found.payload.chart, found.payload.style, { slideId: found.slideId, shapeId: found.shapeId, chartId: found.payload.chart.id });
       $('#use-theme').checked = Boolean(found.payload.useTheme);
       applied = snapshot();
@@ -386,6 +401,8 @@ export async function runCommand(id) {
   if (id.startsWith(INSERT_PREFIX)) {
     const chart = createChart(id.slice(INSERT_PREFIX.length));
     await insert(chart, state.project.style);
+    // show the datasheet straight away, so the numbers can be replaced
+    try { await window.Office?.addin?.showAsTaskpane?.(); } catch { /* the pane may already be open */ }
     return;
   }
   if (id === 'open_library') {
@@ -439,7 +456,8 @@ export async function runCommand(id) {
     return;
   }
   await follow().catch(() => {});
-  if (!link) throw new Error('Select a Chart Craft chart on the slide first.');
+  // never act on a chart that is no longer selected (it may be on another slide)
+  if (!link || !chartSelected) throw new Error('Select a Chart Craft chart on the slide first.');
   if (id === 'apply_slide_edits') {
     if (!await applyEdits(link, { keepSelection: false })) status('Nothing was changed on the slide');
     return;

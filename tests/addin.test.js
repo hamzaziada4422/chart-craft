@@ -1,4 +1,5 @@
 import test from 'node:test';
+import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import https from 'node:https';
 import { mkdtemp, rm, readFile, writeFile, mkdir } from 'node:fs/promises';
@@ -182,7 +183,7 @@ test('ribbon annotations apply to the right charts', () => {
   for (const { id } of ELEMENT_COMMANDS) assert.ok(elementFor(id, column).type);
 });
 
-test('installer: registers and removes exactly what it says (commands recorded, not run)', async () => {
+test('installer: registers and removes exactly what it says (commands recorded, not run)', { skip: !fs.existsSync('/usr/bin/openssl') && 'needs /usr/bin/openssl (macOS/Linux)' }, async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'cc-addin-'));
   try {
     const home = path.join(root, 'home');
@@ -424,16 +425,22 @@ test('drop targets: columns, segments and retargeting rules', () => {
   assert.deepEqual(retarget({ type: 'diff', mode: 'relrev', from: { cat: 0 }, to: { cat: 4 } }, 'tail', { cat: 2, series: null }), { to: { cat: 2 } });
 });
 
-test('PowerPoint host applies slide edits and refuses to overwrite them', async () => {
+test('PowerPoint host applies slide edits and keeps them when the datasheet changes', async () => {
   const fake = await createFakePowerPoint([await userSlide(), await userSlide()]);
   const host = createHost(fake);
   const placed = await host.insertCharts([{ chart: createChart('stacked'), style: {} }]);
   assert.equal(await host.applySlideEdits(placed), null, 'nothing changed yet');
   fake.slides[0].bytes = await editSlide(fake.slides[0].bytes, (xml) => xml.replace('<a:t>42</a:t>', '<a:t>55</a:t>'));
-  await assert.rejects(host.updateChart({ ...placed, chart: placed.chart, style: {} }), /Apply slide edits/);
+  // a datasheet edit made after a hand edit keeps the hand edit instead of being refused
+  const edited = structuredClone(placed.chart);
+  edited.sheet[1][2] = '77';
+  const merged = await host.updateChart({ ...placed, chart: edited, style: {} });
+  const xml = await slideXml(fake.slides[0].bytes);
+  assert.ok(xml.includes('>77<') && xml.includes('>55<'), 'both the slide edit and the datasheet edit are drawn');
+  assert.equal(merged.chart.sheet[1][1], '55');
   fake.selectedSlide = fake.slides[1].id;
-  const result = await host.applySlideEdits(placed);
-  assert.equal(result.chart.sheet[1][1], '55');
+  const result = await host.applySlideEdits({ ...placed, slideId: merged.slideId });
+  assert.equal(result, null, 'the slide edit was already folded in');
   assert.equal(fake.selectedSlide, fake.slides[1].id, 'the user stays on the slide they moved to');
   assert.equal(fake.slides.length, 2);
 });
@@ -514,6 +521,13 @@ test('Windows PowerShell is not given the PowerShell 7 module path', () => {
   const env = childEnvironment('powershell.exe', { CC_PASS: 'x' }, { PSModulePath: 'C:/pwsh', Path: 'p' });
   assert.deepEqual(env, { Path: 'p', CC_PASS: 'x' });
   assert.equal(childEnvironment('/usr/bin/openssl', {}, { PSModulePath: 'keep' }).PSModulePath, 'keep');
+});
+
+test('manifest asks for PowerPointApi 1.8 and carries the app version', () => {
+  const xml = manifestXml(38417);
+  assert.match(xml, /<Set Name="PowerPointApi" MinVersion="1\.8"\/>/);
+  const version = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  assert.ok(xml.includes(`<Version>${version}.0</Version>`), 'manifest version follows package.json');
 });
 
 test('empty placeholders under a new chart are removed, titles and filled boxes stay', () => {

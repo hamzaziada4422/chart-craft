@@ -1,6 +1,6 @@
 // Spreadsheet-style editor for the selected chart's data.
 
-import { normalizeSheet, parseDelimited, toDelimited, transposeSheet } from '../core/data.js';
+import { normalizeSheet, parseDelimited, toDelimited, transposeSheet, categoryData } from '../core/data.js';
 import { state, currentChart } from './state.js';
 import { editChart } from './actions.js';
 import { $, h, status } from './dom.js';
@@ -131,7 +131,19 @@ function move(r, c) {
 }
 
 function paste(text, r, c) {
-  const grid = parseDelimited(text.replace(/\r?\n$/, ''), '\t');
+  const clean = text.replace(/\r?\n$/, '');
+  // one line without a tab is one value ("1,234", "Smith, John"): let it be typed into the cell
+  if (!clean.includes('\t') && !/[\r\n]/.test(clean)) return false;
+  // Excel copies tabs. A comma or semicolon only counts as a delimiter for a real CSV table:
+  // at least three columns, quotes respected, and not a column of numbers like 1,234
+  const sniff = (d) => {
+    const rows = parseDelimited(clean, d);
+    const width = rows[0]?.length || 0;
+    if (rows.length < 2 || width < 3 || rows.some((r) => r.length !== width)) return false;
+    return !rows.every((r) => r.slice(1).every((v) => /^\d{3}$/.test(v)));
+  };
+  const delimiter = clean.includes('\t') ? '\t' : [',', ';'].find(sniff) || '\t';
+  const grid = parseDelimited(clean, delimiter);
   if (grid.length === 1 && grid[0].length === 1) return false;
   setCells(grid.flatMap((row, i) => row.map((v, j) => [r + i, c + j, v])));
   status(`Pasted ${grid.length} × ${Math.max(...grid.map((g) => g.length))} cells`);
@@ -142,21 +154,33 @@ export function sheetCommand(command) {
   const chart = currentChart();
   if (!chart) return;
   const at = focus || null;
+  const sheetNow = normalizeSheet(chart.sheet);
+  if (command === 'transpose' && ['scatter', 'bubble', 'gantt', 'sunburst'].includes(chart.type)) return status('This chart type needs its columns as they are, so rows and columns cannot be swapped.');
+  if (command === 'deleteRow' && (!at || at.r < 1 || at.r >= sheetNow.length)) return status('Click a cell in the row you want to delete first.');
+  if (command === 'deleteColumn' && (!at || at.c < 1 || at.c >= sheetNow[0].length)) return status('Click a cell in the column you want to delete first.');
+  if ((command === 'deleteRow' && sheetNow.length <= 2) || (command === 'deleteColumn' && sheetNow[0].length <= 2)) return status('A chart needs at least one row and one column of data.');
   editChart((c) => {
     let sheet = normalizeSheet(c.sheet);
     const r = at ? Math.min(at.r + 1, sheet.length) : sheet.length;
     const col = at ? Math.min(at.c + 1, sheet[0].length) : sheet[0].length;
-    if (command === 'addRow') sheet.splice(Math.max(1, r), 0, Array(sheet[0].length).fill(''));
-    if (command === 'addColumn') sheet.forEach((row) => row.splice(Math.max(1, col), 0, ''));
-    if (command === 'deleteRow' && sheet.length > 2) {
-      const index = at && at.r > 0 && at.r < sheet.length ? at.r : sheet.length - 1;
-      sheet.splice(index, 1);
-      shiftReferences(c, 'series', index - 1);
+    if (command === 'addRow') {
+      const index = Math.max(1, r);
+      sheet.splice(index, 0, Array(sheet[0].length).fill(''));
+      remapReferences(c, 'series', seriesIndexAt(c, index), +1);
     }
-    if (command === 'deleteColumn' && sheet[0].length > 2) {
-      const index = at && at.c > 0 && at.c < sheet[0].length ? at.c : sheet[0].length - 1;
-      sheet.forEach((row) => row.splice(index, 1));
-      shiftReferences(c, 'category', index - 1);
+    if (command === 'addColumn') {
+      const index = Math.max(1, col);
+      sheet.forEach((row) => row.splice(index, 0, ''));
+      remapReferences(c, 'category', index - 1, +1);
+    }
+    if (command === 'deleteRow') {
+      const seriesIndex = seriesIndexAt(c, at.r);
+      sheet.splice(at.r, 1);
+      remapReferences(c, 'series', seriesIndex, -1);
+    }
+    if (command === 'deleteColumn') {
+      sheet.forEach((row) => row.splice(at.c, 1));
+      remapReferences(c, 'category', at.c - 1, -1);
     }
     if (command === 'transpose') {
       sheet = transposeSheet(sheet);
@@ -166,44 +190,93 @@ export function sheetCommand(command) {
   });
 }
 
-/** Keep annotations and overrides attached to the right data after a deletion. */
-function shiftReferences(chart, axis, removed) {
+/** Which series a sheet row is (Width, 100% and blank rows are not series); for a new row, the series after it. */
+function seriesIndexAt(chart, row) {
+  if (['scatter', 'bubble', 'gantt', 'sunburst'].includes(chart.type)) return row - 1;
+  const data = categoryData(chart.sheet, { widthRow: chart.type === 'mekkoUnit' });
+  const exact = data.series.find((s) => s.row === row);
+  if (exact) return exact.index;
+  // the Width and 100%= rows are not series: nothing moves when they change
+  const label = String(chart.sheet?.[row]?.[0] ?? '');
+  if (label && (/^width$/i.test(label) || /^100%\s*=/.test(label))) return null;
+  return data.series.find((s) => s.row > row)?.index ?? data.series.length;
+}
+
+/**
+ * Keep annotations and per-point overrides attached to the right data after a row or
+ * column is inserted (delta +1) or removed (delta -1) at `index`.
+ */
+export function remapReferences(chart, axis, index, delta) {
+  if (index == null) return;
   const o = chart.options;
   if (['scatter', 'bubble', 'gantt', 'sunburst'].includes(chart.type)) {
-    if (axis === 'series') { delete o.pointOpts; delete o.labelOffsets; }
+    // only removing a row invalidates point overrides; adding one leaves the others in place
+    if (axis === 'series' && delta < 0) { delete o.pointOpts; delete o.labelOffsets; }
     return;
   }
-  const move = (i) => (i > removed ? i - 1 : i);
+  // new position of an index, or null when its row/column was removed
+  const next = (i) => {
+    if (i == null) return i;
+    if (delta < 0) return i === index ? null : i > index ? i - 1 : i;
+    return i >= index ? i + 1 : i;
+  };
   const field = axis === 'category' ? 'cat' : 'series';
   o.annotations = (o.annotations || []).filter((a) => {
     if (a.type === 'cagr') {
       if (axis === 'category') {
-        if (a.from === removed || a.to === removed) return false;
-        a.from = move(a.from);
-        a.to = move(a.to);
+        const from = next(a.from);
+        const to = next(a.to);
+        if (from == null || to == null) return false;
+        a.from = from;
+        a.to = to;
       } else if (a.series != null) {
-        if (a.series === removed) return false;
-        a.series = move(a.series);
+        const series = next(a.series);
+        if (series == null) return false;
+        a.series = series;
       }
     }
     if (a.type === 'diff') {
       for (const end of [a.from, a.to]) {
         if (end?.[field] == null) continue;
-        if (end[field] === removed) return false;
-        end[field] = move(end[field]);
+        const moved = next(end[field]);
+        if (moved == null) return false;
+        end[field] = moved;
       }
     }
     return true;
   });
-  // per-point and label overrides are keyed by position, so drop them
-  delete o.pointOpts;
-  delete o.labelOffsets;
-  delete o.categoryGaps;
-  if (o.waterfall?.breaks && axis === 'category') o.waterfall.breaks = o.waterfall.breaks.filter((b) => b !== removed).map(move);
+  // overrides keyed "series:category" (pointOpts), "seg:series:category", "total:category",
+  // "series:series" (label offsets) or by category alone (categoryGaps)
+  const rekey = (map) => {
+    if (!map) return map;
+    const out = {};
+    for (const [key, value] of Object.entries(map)) {
+      const parts = key.split(':');
+      const num = (i) => (/^\d+$/.test(parts[i] ?? '') ? Number(parts[i]) : null);
+      let dropped = false;
+      const apply = (i) => {
+        const moved = next(num(i));
+        if (moved == null) dropped = true;
+        else parts[i] = String(moved);
+      };
+      if (parts[0] === 'seg' || (parts.length === 2 && parts[0] !== 'total' && parts[0] !== 'series' && num(0) != null)) {
+        const offset = parts[0] === 'seg' ? 1 : 0;
+        apply(axis === 'series' ? offset : offset + 1);
+      } else if (parts[0] === 'total' && axis === 'category') apply(1);
+      else if (parts[0] === 'series' && axis === 'series') apply(1);
+      else if (parts.length === 1 && axis === 'category' && num(0) != null) apply(0);
+      if (!dropped) out[parts.join(':')] = value;
+    }
+    return out;
+  };
+  if (o.pointOpts) o.pointOpts = rekey(o.pointOpts);
+  if (o.labelOffsets) o.labelOffsets = rekey(o.labelOffsets);
+  if (o.categoryGaps && axis === 'category') o.categoryGaps = rekey(o.categoryGaps);
+  if (o.waterfall?.breaks && axis === 'category') o.waterfall.breaks = o.waterfall.breaks.map(next).filter((b) => b != null);
   if (o.waterfall?.from && axis === 'category') {
     o.waterfall.from = Object.fromEntries(Object.entries(o.waterfall.from)
-      .filter(([to, source]) => Number(to) !== removed && source !== removed)
-      .map(([to, source]) => [move(Number(to)), move(source)]));
+      .map(([to, source]) => [next(Number(to)), next(source)])
+      .filter(([to, source]) => to != null && source != null));
   }
 }
 

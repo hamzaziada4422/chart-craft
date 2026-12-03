@@ -4,12 +4,23 @@
 import https from 'node:https';
 import { execFile } from 'node:child_process';
 import { readFile, writeFile, mkdir, rm, chmod, stat } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { randomBytes, X509Certificate } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { ribbon } from '../addin/commands.js';
 
 export const PORT = 38417;
+
+/** The manifest version follows the app version, so Office notices a changed ribbon. */
+const manifestVersion = (() => {
+  try {
+    const [major = 1, minor = 0, patch = 0] = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version.split('.').map(Number);
+    return `${major}.${minor}.${patch}.0`;
+  } catch {
+    return '1.2.0.0';
+  }
+})();
 export const ADDIN_ID = '6f1d2c9a-4b7e-4c1a-9d53-8e2a7b4c0f19';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
@@ -52,7 +63,7 @@ export function manifestXml(port = PORT) {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0" xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="TaskPaneApp">
   <Id>${ADDIN_ID}</Id>
-  <Version>1.3.0.0</Version>
+  <Version>${manifestVersion}</Version>
   <ProviderName>Chart Craft</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
   <DisplayName DefaultValue="Chart Craft"/>
@@ -66,11 +77,21 @@ export function manifestXml(port = PORT) {
   <Hosts>
     <Host Name="Presentation"/>
   </Hosts>
+  <Requirements>
+    <Sets DefaultMinVersion="1.8">
+      <Set Name="PowerPointApi" MinVersion="1.8"/>
+    </Sets>
+  </Requirements>
   <DefaultSettings>
     <SourceLocation DefaultValue="${base}/addin/taskpane.html"/>
   </DefaultSettings>
   <Permissions>ReadWriteDocument</Permissions>
   <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Requirements>
+      <bt:Sets DefaultMinVersion="1.1">
+        <bt:Set Name="SharedRuntime"/>
+      </bt:Sets>
+    </Requirements>
     <Hosts>
       <Host xsi:type="Presentation">
         <Runtimes>
@@ -186,9 +207,21 @@ export function childEnvironment(command, extra = {}, base = process.env) {
   return env;
 }
 
+/** Windows tools by absolute path, so a changed PATH cannot swap them. */
+const system32 = (name) => path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', name);
+const windowsTool = (name) => (process.platform === 'win32' ? (name === 'powershell.exe' ? system32('WindowsPowerShell\\v1.0\\powershell.exe') : system32(name)) : name);
+
+const explain = (command, text) => {
+  if (/cancel|0x800704c7|1223/i.test(text)) return 'The security confirmation was cancelled, so nothing was trusted.';
+  if (/access is denied|0x80070005|blocked by|group policy|administrator/i.test(text)) return 'Windows policy on this computer blocked the change. Ask your IT team to allow Chart Craft’s add-in setup.';
+  return text;
+};
+
 const run = (command, args, env) => new Promise((resolve, reject) => {
-  execFile(command, args, { env: childEnvironment(command, env) }, (error, stdout, stderr) => {
-    if (error) reject(new Error(`${path.basename(command)} failed: ${(stderr || error.message).trim()}`));
+  const tool = windowsTool(command);
+  execFile(tool, args, { env: childEnvironment(command, env), windowsHide: true }, (error, stdout, stderr) => {
+    // certutil reports its reason on stdout, not stderr
+    if (error) reject(new Error(`${path.basename(command)} failed: ${explain(command, (stderr || stdout || error.message).trim())}`));
     else resolve(stdout);
   });
 });
@@ -238,6 +271,16 @@ export function createAddin({ dir, platform = process.platform, home = os.homedi
     return { cert: await readFile(file('cert.pem')), key: await readFile(file('key.pem')) };
   }
 
+  /** Days until the localhost certificate expires; null when unknown. */
+  async function daysLeft(now = Date.now()) {
+    try {
+      const der = await readFile(file(platform === 'win32' ? 'cert.cer' : 'cert.pem'));
+      return Math.floor((new X509Certificate(der).validToDate.getTime() - now) / 86400000);
+    } catch {
+      return null;
+    }
+  }
+
   async function createCertificate() {
     await mkdir(dir, { recursive: true });
     if (platform === 'win32') {
@@ -260,6 +303,33 @@ export function createAddin({ dir, platform = process.platform, home = os.homedi
     sideload,
     credentials,
     createCertificate,
+    daysLeft,
+
+    /**
+     * Make a new certificate before the old one runs out, and trust it. If anything fails
+     * (for example the user cancels the confirmation) the old files are put back.
+     */
+    async renewCertificate() {
+      const names = ['cert.pfx', 'cert.cer', 'cert.pem', 'key.pem', 'pass', 'thumbprint'];
+      const saved = {};
+      for (const name of names) saved[name] = await readFile(file(name)).catch(() => null);
+      const oldThumbprint = saved.thumbprint?.toString('utf8') || '';
+      try {
+        for (const name of names) await rm(file(name), { force: true });
+        await this.install();
+      } catch (error) {
+        // a certificate that was trusted before the failure must not be left behind
+        const fresh = (await readFile(file('thumbprint'), 'utf8').catch(() => '')).trim();
+        if (platform === 'win32' && /^[0-9a-f]{40}$/i.test(fresh) && fresh !== oldThumbprint.trim()) await exec('certutil.exe', ['-user', '-delstore', 'Root', fresh]).catch(() => {});
+        for (const name of names) {
+          if (saved[name]) await writeFile(file(name), saved[name]);
+          else await rm(file(name), { force: true });
+        }
+        throw error;
+      }
+      // the new certificate is trusted: only now drop the old one
+      if (platform === 'win32' && /^[0-9a-f]{40}$/i.test(oldThumbprint)) await exec('certutil.exe', ['-user', '-delstore', 'Root', oldThumbprint]).catch(() => {});
+    },
 
     async isInstalled() {
       return Boolean(await credentials()) && exists(file('manifest.xml'));
@@ -309,7 +379,14 @@ export function createAddin({ dir, platform = process.platform, home = os.homedi
       } else if (platform === 'win32') {
         await quietly(exec('reg.exe', ['delete', REGISTRY, '/v', ADDIN_ID, '/f']));
         const thumbprint = await readFile(file('thumbprint'), 'utf8').catch(() => '');
-        if (/^[0-9a-f]{40}$/i.test(thumbprint)) await quietly(exec('certutil.exe', ['-user', '-delstore', 'Root', thumbprint]));
+        if (/^[0-9a-f]{40}$/i.test(thumbprint)) {
+          try {
+            await exec('certutil.exe', ['-user', '-delstore', 'Root', thumbprint]);
+          } catch (error) {
+            // keep the record of the certificate, so removing it can be tried again
+            throw new Error(`The add-in was unregistered, but Windows would not remove its certificate (${error.message}). Run Remove Add-in again, or delete “Chart Craft localhost” in certmgr.msc.`);
+          }
+        }
       }
       await rm(dir, { recursive: true, force: true });
     },

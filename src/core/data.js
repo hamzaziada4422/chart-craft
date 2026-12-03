@@ -56,6 +56,8 @@ export function categoryData(sheet, { widthRow = false } = {}) {
       values: raw.map((c) => (isEquals(c) ? null : parseNumber(c))),
       index: series.length,
       row: r,
+      // every typed number ends in %: label the series as a percentage
+      percent: raw.some((c) => parseNumber(c) != null) && raw.filter((c) => parseNumber(c) != null).every((c) => /%\s*$/.test(String(c))),
     });
   }
   return { categories, series, hundred, widths };

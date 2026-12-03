@@ -69,7 +69,7 @@ export function layoutFootball(ctx) {
 
   for (const a of refs) {
     const v = parseNumber(a.value);
-    const color = a.color || style.negative;
+    const color = a.color || style.lineColor;
     const hit = { kind: 'annotation', id: a.id };
     scene.line(X(v), plot.y, X(v), plot.y + plot.h, { stroke: color, sw: 1.25, dash: [5, 3], hit });
     const text = a.label ? a.label.replace('{value}', fmt(v)) : fmt(v);

@@ -93,12 +93,23 @@ export function createHost({ PowerPoint, Office }) {
     const added = (await slideIds(context)).find((id) => !before.includes(id));
     if (!added) throw new Error('PowerPoint did not accept the redrawn slide. Nothing was changed.');
     const tDelete = performance.now();
-    context.presentation.slides.getItem(slideId).delete();
-    await context.sync();
+    try {
+      context.presentation.slides.getItem(slideId).delete();
+      await context.sync();
+    } catch (error) {
+      // the original cannot be removed (locked or final): take the copy back out so no duplicate is left
+      try {
+        context.presentation.slides.getItem(added).delete();
+        await context.sync();
+      } catch { /* nothing more to do */ }
+      throw new Error('PowerPoint would not replace this slide. The presentation may be read-only or marked as final. Nothing was changed.');
+    }
     lap('delete', tDelete);
     const tSelect = performance.now();
-    context.presentation.setSelectedSlides([viewing === slideId ? added : viewing]);
-    await context.sync();
+    try {
+      context.presentation.setSelectedSlides([viewing === slideId ? added : viewing]);
+      await context.sync();
+    } catch { /* the swap itself succeeded; keeping the view is a convenience */ }
     lap('select', tSelect);
     let shapeId = null;
     try {
@@ -366,7 +377,7 @@ export function createHost({ PowerPoint, Office }) {
     },
 
     /** Redraw a chart where it is, keeping the rest of the slide. */
-    updateChart({ slideId, shapeId, chart, style, useTheme }) {
+    updateChart({ slideId, shapeId, chart, style, useTheme, keepSelection = false }) {
       need();
       return serial(async (context) => {
         const at = await locate(context, slideId, chart.id);
@@ -375,11 +386,31 @@ export function createHost({ PowerPoint, Office }) {
         const present = (await inspectSlide(bytes)).charts.filter((c) => c.payload.chart.id === chart.id);
         if (!present.length) throw new Error('That chart is no longer on the slide. Select it again.');
         const target = present.find((c) => c.shapeId === String(shapeId ?? '').split('#')[0]) || present[0];
-        if (readEdits(target.payload, target.shapes).changes.length) {
-          throw new Error('The chart was also changed on the slide. Press “Apply slide edits” first.');
+        // keep what was changed by hand on the slide, and lay the datasheet and option edits from the pane on top
+        const folded = readEdits(target.payload, target.shapes);
+        if (folded.changes.length) {
+          const before = target.payload.chart.options || {};
+          const options = { ...folded.chart.options };
+          for (const [key, value] of Object.entries(chart.options || {})) {
+            if (JSON.stringify(value) !== JSON.stringify(before[key])) options[key] = value;
+          }
+          // cell by cell: the pane wins where it changed a cell, the slide wins everywhere else
+          const old = target.payload.chart.sheet || [];
+          // a row or column was added or removed in the pane: cells no longer line up, so the pane's sheet wins
+          const sameShape = old.length === chart.sheet.length && (old[0]?.length || 0) === (chart.sheet[0]?.length || 0);
+          const sheet = sameShape ? folded.chart.sheet.map((row) => [...row]) : chart.sheet.map((row) => [...row]);
+          if (sameShape) {
+            chart.sheet.forEach((row, r) => row.forEach((value, c) => {
+              if (value !== (old[r]?.[c] ?? '')) {
+                sheet[r] = sheet[r] || [];
+                sheet[r][c] = value;
+              }
+            }));
+          }
+          chart = { ...folded.chart, ...chart, options, sheet };
         }
         const result = await drawOnSlide(bytes, { chart, style, useTheme, shapeId: String(shapeId ?? '').split('#')[0] });
-        const placed = await commit(context, at, result.bytes, result.shapeName);
+        const placed = await commit(context, at, result.bytes, result.shapeName, { keepSelection });
         return { ...placed, chartId: chart.id, chart: result.payload.chart };
       });
     },

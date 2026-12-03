@@ -79,3 +79,34 @@ test('zip round trip', async () => {
   assert.deepEqual([...await zip.get('dir/é.bin')()], [1, 2, 3]);
   assert.throws(() => readZip(new Uint8Array(40)));
 });
+
+test('tolerant number parsing and Excel-style rounding', () => {
+  assert.equal(parseNumber('€1.2m'), 1200000);
+  assert.equal(parseNumber('1.2k'), 1200);
+  assert.equal(parseNumber('2bn'), 2e9);
+  assert.equal(parseNumber('12x'), 12);
+  assert.equal(parseNumber('CHF 12'), 12);
+  assert.equal(parseNumber('12 EUR'), 12);
+  assert.equal(parseNumber('$(12)'), -12);
+  assert.equal(parseNumber('12-'), -12);
+  assert.equal(parseNumber('1.234,56'), 1234.56);
+  assert.equal(parseNumber('1.234.567,89'), 1234567.89);
+  assert.equal(parseNumber('1e400'), null);
+  assert.equal(parseNumber('–'), null);
+  assert.equal(parseNumber('n/a'), null);
+  assert.equal(formatNumber(1.005, { decimals: 2 }), '1.01');
+  assert.equal(formatNumber(2.675, { decimals: 2 }), '2.68');
+  assert.equal(formatNumber(-1.005, { decimals: 2 }), '-1.01');
+  assert.equal(formatNumber(0.004), '0.004');
+  assert.equal(formatNumber(1.5), '1.5');
+  assert.equal(formatNumber(100), '100');
+});
+
+test('number parsing: bracketed negatives with units, European thousands, leading-zero decimal comma', () => {
+  assert.equal(parseNumber('€(0.8)m'), -800000);
+  assert.equal(parseNumber('(1,200)k'), -1200000);
+  assert.equal(parseNumber('1.000.000'), 1000000);
+  assert.equal(parseNumber('0,125'), 0.125);
+  assert.equal(parseNumber('1,234'), 1234);
+  assert.equal(parseNumber('12,5'), 12.5);
+});

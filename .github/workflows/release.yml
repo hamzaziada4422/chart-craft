@@ -26,7 +26,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - name: Chart tests
-        run: node --test tests/core.test.js tests/charts.test.js
+        run: node --test tests/*.test.js
       - name: Build the EXEs
         run: npx electron-builder --win --x64 --publish never
       - name: Install, launch and check
@@ -66,6 +66,7 @@ jobs:
           retention-days: 7
   publish-windows:
     needs: windows
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -87,6 +88,7 @@ jobs:
           gh release upload "v$version" installers/* --clobber
   publish-mac:
     needs: mac
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write

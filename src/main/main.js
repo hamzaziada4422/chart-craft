@@ -33,16 +33,50 @@ let addinServer = null;
 let tray = null;
 const addin = () => createAddin({ dir: path.join(app.getPath('userData'), 'powerpoint') });
 
-async function serveAddin() {
+let serving = null;
+function serveAddin() {
+  // one start at a time: a second call waits for the first instead of binding the port twice
+  serving = serving || serveAddinNow().finally(() => { serving = null; });
+  return serving;
+}
+
+async function serveAddinNow() {
   if (addinServer) return true;
   const credentials = await addin().credentials();
   if (!credentials) return false;
-  if (await addin().refresh()) win?.webContents.send('notice', 'The PowerPoint ribbon was updated. Quit and reopen PowerPoint.');
+  if (await addin().refresh().catch(() => false)) win?.webContents.send('notice', 'The PowerPoint ribbon was updated. Quit and reopen PowerPoint.');
   addinServer = await startServer(SRC, credentials, undefined, {
     excel: createExcelBridge({ dir: path.join(app.getPath('userData'), 'excel'), open: (file) => shell.openPath(file) }),
   });
   keepRunning();
+  renewIfExpiring().catch(() => {});
   return true;
+}
+
+let renewAsked = false;
+/** The certificate lasts about two years: offer to renew it in its last month, once per run. */
+async function renewIfExpiring() {
+  if (renewAsked) return;
+  renewAsked = true;
+  const days = await addin().daysLeft();
+  if (days == null || days > 30) return;
+  const choice = await message({
+    type: 'warning', buttons: ['Renew now', 'Later'], defaultId: 0, cancelId: 1,
+    message: days > 0 ? `The Chart Craft certificate expires in ${days} days` : 'The Chart Craft certificate has expired',
+    detail: 'Without a valid certificate the PowerPoint tab goes blank. Renewing takes a few seconds; Windows or macOS will ask you to confirm it again.',
+  });
+  if (choice.response !== 0) return;
+  try {
+    addinServer?.close();
+    addinServer = null;
+    await addin().renewCertificate();
+    await serveAddin();
+    await message({ type: 'info', message: 'The certificate was renewed', detail: 'Close PowerPoint and open it again.' });
+  } catch (error) {
+    // the old certificate was put back: keep serving with it
+    await serveAddin().catch(() => {});
+    dialog.showErrorBox('Could not renew the certificate', error.message);
+  }
 }
 
 /** On Windows the add-in needs the app to stay alive after its window closes. */
@@ -55,7 +89,8 @@ function keepRunning() {
   tray.on('click', open);
 }
 
-const message = (options) => (win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options));
+// a hidden window cannot own a dialog, so only use it as the parent while it is visible
+const message = (options) => (win?.isVisible() ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options));
 
 async function installAddin() {
   const mac = process.platform === 'darwin';
