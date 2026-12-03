@@ -1,5 +1,6 @@
 // Electron main process: window, menus, native dialogs and exports.
-import { app, BrowserWindow, Menu, Tray, dialog, ipcMain, protocol, clipboard, nativeImage, shell, session } from 'electron';
+import { app, BrowserWindow, Menu, Tray, dialog, ipcMain, protocol, clipboard, nativeImage, shell, session, net } from 'electron';
+import { spawn } from 'node:child_process';
 import { readFile, writeFile, mkdtemp, rm, stat, readdir, realpath } from 'node:fs/promises';
 import { watch } from 'node:fs';
 import path from 'node:path';
@@ -8,6 +9,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { renderFile } from './headless.js';
 import { createAddin, startServer, shouldOfferSetup } from './powerpoint.js';
 import { createExcelBridge } from './excel.js';
+import { createUpdater } from './updater.js';
+
+let updater = null;
+const checkForUpdates = () => updater?.check({ quiet: false }).catch((error) => dialog.showErrorBox('Could not check for updates', error.message));
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(HERE, '..');
@@ -85,7 +90,7 @@ function keepRunning() {
   tray = new Tray(nativeImage.createFromPath(path.join(SRC, 'addin', 'icons', 'app-32.png')));
   tray.setToolTip('Chart Craft is serving the PowerPoint add-in');
   const open = () => { if (win) win.show(); else createWindow(); };
-  tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open Chart Craft', click: open }, { label: 'Quit', click: () => app.quit() }]));
+  tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open Chart Craft', click: open }, { label: 'Check for Updates…', click: checkForUpdates }, { label: 'Quit', click: () => app.quit() }]));
   tray.on('click', open);
 }
 
@@ -102,7 +107,7 @@ async function installAddin() {
       '• create a security certificate for “localhost” (this computer) and trust it, so PowerPoint can load the add-in over HTTPS',
       mac ? '• place the add-in file in PowerPoint’s add-in folder' : '• register the add-in in your Office settings in the registry',
       mac ? 'macOS will ask for your password or Touch ID.' : 'Windows will ask you to confirm the certificate.',
-      '', 'Nothing is sent over the internet by Chart Craft. You can undo all of it with PowerPoint → Remove Add-in.',
+      '', 'Chart Craft sends nothing about you or your charts over the internet; it only asks GitHub once a day whether a newer version exists. You can undo all of this with PowerPoint → Remove Add-in.',
     ].join('\n'),
   });
   if (consent.response !== 0) return;
@@ -225,7 +230,7 @@ function buildMenu() {
       { label: 'Remove Add-in…', click: removeAddin },
     ] },
     { role: 'windowMenu' },
-    { role: 'help', submenu: [{ label: 'How to use Chart Craft', click: send('help') }] },
+    { role: 'help', submenu: [{ label: 'How to use Chart Craft', click: send('help') }, { label: 'Check for Updates…', click: checkForUpdates }] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
@@ -449,6 +454,10 @@ if (renderAt >= 0) {
         win?.webContents.send('notice', `PowerPoint add-in could not start: ${error.message}`);
       });
     app.on('activate', () => { if (!win) createWindow(); });
+    // installed copies keep themselves current (see updater.js)
+    updater = createUpdater({ app, net, dialog, shell, spawn, writeFile, tmpdir: os.tmpdir, path, notify: (text) => win?.webContents.send('notice', text) });
+    updater.start();
+    app.on('before-quit', () => updater?.installOnQuit());
     // the first time the app is opened, offer to set up PowerPoint right away
     const flag = path.join(app.getPath('userData'), 'setup-offered');
     const offered = await stat(flag).then(() => true, () => false);

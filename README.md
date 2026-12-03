@@ -28,6 +28,11 @@ These links always give the newest version. You need Microsoft 365 PowerPoint fo
 
 (To undo it: in Chart Craft choose **PowerPoint → Remove Add-in**, then uninstall Chart Craft in Windows Settings.)
 
+**Updates:** from version 1.5.1 on, Chart Craft checks GitHub once a day. On Windows it downloads the new
+installer and asks **Restart and update**; on a Mac it offers the download. **Help → Check for Updates…** checks
+right away. Copies older than 1.5.1 cannot update themselves: install the new version once from the link above
+(it installs over the old one and keeps your settings).
+
 **Mac**
 1. Download the DMG (`arm64` for Apple silicon, `x64` for Intel) and drag Chart Craft
    to Applications. First launch: **System Settings → Privacy & Security → Open Anyway**.
@@ -81,10 +86,10 @@ Download from the repository's **Releases** page (or build locally into `dist/`)
 
 | Platform | File |
 | --- | --- |
-| Mac with Apple silicon | `Chart-Craft-1.5.0-mac-arm64.dmg` |
-| Intel Mac | `Chart-Craft-1.5.0-mac-x64.dmg` |
-| Windows installer | `Chart-Craft-1.5.0-win-x64-setup.exe` |
-| Windows, no install | `Chart-Craft-1.5.0-win-x64-portable.exe` |
+| Mac with Apple silicon | `Chart-Craft-1.5.1-mac-arm64.dmg` |
+| Intel Mac | `Chart-Craft-1.5.1-mac-x64.dmg` |
+| Windows installer | `Chart-Craft-1.5.1-win-x64-setup.exe` |
+| Windows, no install | `Chart-Craft-1.5.1-win-x64-portable.exe` |
 
 The builds are **not signed with a paid developer certificate**.
 
