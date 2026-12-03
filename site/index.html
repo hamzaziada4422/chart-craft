@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chart Craft: download</title>
+<meta name="description" content="Chart Craft adds consulting-style charts to PowerPoint: waterfalls, Mekko, Gantt and arrows that recalculate as you drag. Download for Windows or Mac.">
+<meta property="og:title" content="Chart Craft: charts that behave in PowerPoint">
+<meta property="og:description" content="Download the installer for Windows or Mac. Waterfalls, Mekko, Gantt and arrows that recalculate as you drag.">
+<meta name="theme-color" content="#14213D">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314213D'/%3E%3Crect x='6' y='16' width='5' height='10' fill='%235B8FCB'/%3E%3Crect x='13.5' y='11' width='5' height='15' fill='%232A5C99'/%3E%3Crect x='21' y='6' width='5' height='20' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #14213D;
+    --ink-soft: #46546E;
+    --paper: #F4F6FA;
+    --white: #FFFFFF;
+    --line: #D7DDE8;
+    --blue-1: #5B8FCB;
+    --blue-2: #2A5C99;
+    --blue-3: #17233F;
+    --ring: #D32F2F;
+    --focus: #1A73E8;
+    --display: "Bricolage Grotesque", "Segoe UI Variable Display", "Helvetica Neue", sans-serif;
+    --body: "Figtree", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--blue-1) var(--paper); scrollbar-width: thin; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font: 400 1.0625rem/1.55 var(--body);
+    min-height: 100vh; display: flex; flex-direction: column;
+  }
+  ::selection { background: var(--ink); color: var(--white); }
+  a { color: inherit; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
+
+  header, main, footer { width: min(1120px, 100% - 3rem); margin-inline: auto; }
+  header { padding-block: 1.5rem; display: flex; align-items: center; gap: .7rem; }
+  .logo { width: 28px; height: 28px; flex: none; }
+  .brand { font: 700 1.15rem/1 var(--display); letter-spacing: -.01em; }
+
+  main {
+    flex: 1; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+    gap: clamp(2rem, 6vw, 5rem); align-items: center; padding-block: clamp(1.5rem, 5vw, 4rem) 3rem;
+  }
+  h1 {
+    font: 700 clamp(2.4rem, 5.6vw, 4.4rem)/1.02 var(--display);
+    letter-spacing: -.03em; margin: 0 0 1.1rem; text-wrap: balance;
+  }
+  .lede { font-size: 1.2rem; color: var(--ink-soft); max-width: 34rem; margin: 0 0 2rem; text-wrap: pretty; }
+
+  .downloads { display: grid; gap: .75rem; max-width: 30rem; }
+  .get {
+    display: flex; align-items: center; gap: 1rem; text-decoration: none;
+    padding: 1rem 1.25rem; border-radius: 14px; background: var(--white); border: 1.5px solid var(--line);
+    transition: transform .18s cubic-bezier(.16,1,.3,1), border-color .18s, box-shadow .18s, background .18s;
+  }
+  .get:hover { border-color: var(--ink); transform: translateY(-2px); box-shadow: 0 8px 18px -10px rgba(20,33,61,.45); }
+  .get:active { transform: translateY(0); box-shadow: none; }
+  .get svg { width: 30px; height: 30px; flex: none; color: var(--blue-2); }
+  .get .what { display: grid; line-height: 1.25; flex: 1; }
+  .get .what b { font: 700 1.1rem/1.25 var(--display); }
+  .get .what span { font-size: .92rem; color: var(--ink-soft); }
+  .get .arrow { width: 22px; height: 22px; color: var(--ink-soft); }
+  .get.main { background: var(--ink); color: var(--white); border-color: var(--ink); padding-block: 1.25rem; }
+  .get.main .what span { color: #C3CCDD; }
+  .get.main svg, .get.main .arrow { color: var(--white); }
+  .get.main:hover { background: #1c2d52; box-shadow: 0 12px 22px -12px rgba(20,33,61,.7); }
+  .get.main .what b { font-size: 1.3rem; }
+
+  .note { margin: 1.4rem 0 0; font-size: .95rem; color: var(--ink-soft); max-width: 30rem; }
+  .note strong { color: var(--ink); font-weight: 600; }
+  details.help { margin-top: .9rem; max-width: 30rem; color: var(--ink-soft); font-size: .95rem; }
+  details.help summary { cursor: pointer; color: var(--ink); font-weight: 500; }
+  details.help ol, details.help p { margin: .6rem 0 0; padding-left: 1.2rem; }
+  details.help p { padding-left: 0; }
+
+  .art { width: 100%; height: auto; }
+  .art .draw { stroke-dasharray: 460; stroke-dashoffset: 460; animation: draw 1.4s .35s cubic-bezier(.16,1,.3,1) forwards; }
+  .art .fade { opacity: 0; animation: show .5s 1.5s ease-out forwards; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @keyframes show { to { opacity: 1; } }
+
+  footer { padding-block: 1.5rem 2rem; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: .6rem 1.5rem; font-size: .92rem; color: var(--ink-soft); }
+  footer a { text-underline-offset: 3px; }
+  #version:empty { display: none; }
+
+  @media (max-width: 860px) {
+    main { grid-template-columns: 1fr; }
+    .art { order: -1; max-width: 26rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .art .draw { animation: none; stroke-dashoffset: 0; }
+    .art .fade { animation: none; opacity: 1; }
+    .get { transition: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#14213D"/><rect x="6" y="16" width="5" height="10" fill="#5B8FCB"/><rect x="13.5" y="11" width="5" height="15" fill="#2A5C99"/><rect x="21" y="6" width="5" height="20" fill="#fff"/></svg>
+  <span class="brand">Chart Craft</span>
+</header>
+
+<main>
+  <section aria-labelledby="title">
+    <h1 id="title">Charts that behave in PowerPoint.</h1>
+    <p class="lede">Waterfalls, Mekko, Gantt, and growth arrows that recalculate when you drag them. It lives in a tab inside PowerPoint.</p>
+
+    <div class="downloads" id="downloads">
+      <a class="get" id="win" href="https://github.com/hamzaziada4422/chart-craft/releases/latest/download/Chart-Craft-Setup.exe">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+        <span class="what"><b>Download for Windows</b><span>Chart-Craft-Setup.exe · about 120 MB</span></span>
+        <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M6 11l6 6 6-6M5 21h14"/></svg>
+      </a>
+      <a class="get" id="mac-arm" href="https://github.com/hamzaziada4422/chart-craft/releases/latest/download/Chart-Craft-Mac-AppleSilicon.dmg">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>
+        <span class="what"><b>Download for Mac, Apple silicon</b><span>M1, M2, M3 or newer · about 120 MB</span></span>
+        <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M6 11l6 6 6-6M5 21h14"/></svg>
+      </a>
+      <a class="get" id="mac-intel" href="https://github.com/hamzaziada4422/chart-craft/releases/latest/download/Chart-Craft-Mac-Intel.dmg">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>
+        <span class="what"><b>Download for Mac, Intel</b><span>Older Macs · about 125 MB</span></span>
+        <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M6 11l6 6 6-6M5 21h14"/></svg>
+      </a>
+    </div>
+
+    <p class="note" id="steps-win"><strong>On Windows:</strong> run the file. If Windows says it protected your PC, choose <strong>More info</strong>, then <strong>Run anyway</strong> (the installer is not code-signed). Chart Craft then offers to add itself to PowerPoint: choose <strong>Set up</strong> and confirm the one security prompt. Reopen PowerPoint and look for the <strong>Chart Craft</strong> tab.</p>
+    <p class="note" id="steps-mac" hidden><strong>On Mac:</strong> open the file and drag Chart Craft to Applications. First time only: System Settings, Privacy &amp; Security, <strong>Open Anyway</strong>. Then press <strong>Add to PowerPoint</strong> in the app and reopen PowerPoint.</p>
+
+    <details class="help">
+      <summary>Which Mac do I have?</summary>
+      <p>Apple menu, then <strong>About This Mac</strong>. If it says <strong>Chip: Apple M…</strong> choose Apple silicon. If it says <strong>Processor: Intel</strong> choose Intel.</p>
+    </details>
+  </section>
+
+  <svg class="art" viewBox="0 0 480 400" role="img" aria-label="A stacked column chart with a bracket arrow above two columns reading plus 93 percent">
+    <line x1="30" y1="350" x2="450" y2="350" stroke="#14213D" stroke-width="2"/>
+    <g>
+      <rect x="60" y="266" width="86" height="84" fill="#17233F"/>
+      <rect x="60" y="220" width="86" height="46" fill="#2A5C99"/>
+      <rect x="60" y="190" width="86" height="30" fill="#5B8FCB"/>
+      <rect x="198" y="248" width="86" height="102" fill="#17233F"/>
+      <rect x="198" y="172" width="86" height="76" fill="#2A5C99"/>
+      <rect x="198" y="130" width="86" height="42" fill="#5B8FCB"/>
+      <rect x="336" y="246" width="86" height="104" fill="#17233F"/>
+      <rect x="336" y="145" width="86" height="101" fill="#2A5C99"/>
+      <rect x="336" y="95" width="86" height="50" fill="#5B8FCB"/>
+    </g>
+    <g font-family="Figtree, Segoe UI, sans-serif" font-size="15" font-weight="600" fill="#fff" text-anchor="middle">
+      <text x="103" y="313">42</text><text x="103" y="248">23</text><text x="103" y="210">15</text>
+      <text x="241" y="304">51</text><text x="241" y="215">38</text><text x="241" y="156">21</text>
+      <text x="379" y="303">63</text><text x="379" y="200">61</text><text x="379" y="125">30</text>
+    </g>
+    <g font-family="Figtree, Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#14213D" text-anchor="middle">
+      <text x="103" y="182">80</text><text x="241" y="122">110</text><text x="379" y="87">154</text>
+    </g>
+    <g fill="none" stroke="#14213D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path class="draw" d="M103 160 V40 H379 V64"/>
+      <path class="fade" d="M372 56 L379 66 L386 56"/>
+    </g>
+    <g class="fade">
+      <rect x="203" y="25" width="76" height="30" rx="15" fill="#fff" stroke="#14213D" stroke-width="2"/>
+      <text x="241" y="46" font-family="Figtree, Segoe UI, sans-serif" font-size="16" font-weight="700" fill="#14213D" text-anchor="middle">+93%</text>
+    </g>
+  </svg>
+</main>
+
+<footer>
+  <span>Chart Craft <span id="version"></span></span>
+  <a href="https://github.com/hamzaziada4422/chart-craft/releases">All versions</a>
+  <a href="https://github.com/hamzaziada4422/chart-craft">Source and docs</a>
+  <span>Independent software. Not affiliated with or endorsed by think-cell.</span>
+</footer>
+
+<script>
+  // Put the right download first, and show the matching instructions.
+  (function () {
+    var ua = navigator.userAgent || '';
+    var platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+    var mac = /Mac/i.test(platform) || /Macintosh/.test(ua);
+    var box = document.getElementById('downloads');
+    var win = document.getElementById('win');
+    var arm = document.getElementById('mac-arm');
+    var intel = document.getElementById('mac-intel');
+    var first = mac ? arm : win;
+    first.classList.add('main');
+    box.prepend(first);
+    if (mac) box.insertBefore(intel, win);
+    document.getElementById('steps-win').hidden = mac;
+    document.getElementById('steps-mac').hidden = !mac;
+  })();
+
+  // Show the newest version number when GitHub answers; the page works without it.
+  fetch('https://api.github.com/repos/hamzaziada4422/chart-craft/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (data) { if (data && data.tag_name) document.getElementById('version').textContent = data.tag_name; })
+    .catch(function () {});
+</script>
+</body>
+</html>
