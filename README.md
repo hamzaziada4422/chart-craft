@@ -81,10 +81,10 @@ Download from the repository's **Releases** page (or build locally into `dist/`)
 
 | Platform | File |
 | --- | --- |
-| Mac with Apple silicon | `Chart-Craft-1.4.0-mac-arm64.dmg` |
-| Intel Mac | `Chart-Craft-1.4.0-mac-x64.dmg` |
-| Windows installer | `Chart-Craft-1.4.0-win-x64-setup.exe` |
-| Windows, no install | `Chart-Craft-1.4.0-win-x64-portable.exe` |
+| Mac with Apple silicon | `Chart-Craft-1.5.0-mac-arm64.dmg` |
+| Intel Mac | `Chart-Craft-1.5.0-mac-x64.dmg` |
+| Windows installer | `Chart-Craft-1.5.0-win-x64-setup.exe` |
+| Windows, no install | `Chart-Craft-1.5.0-win-x64-portable.exe` |
 
 The builds are **not signed with a paid developer certificate**.
 
