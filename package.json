@@ -1,7 +1,7 @@
 {
   "name": "chart-craft",
   "productName": "Chart Craft",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Consulting-grade charts (waterfall, Mekko, Gantt, CAGR and difference arrows) exported as editable PowerPoint shapes.",
   "author": "Chart Craft",
   "license": "UNLICENSED",
